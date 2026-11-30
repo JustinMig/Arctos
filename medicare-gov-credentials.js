@@ -183,6 +183,7 @@ function sensitiveFromRecord(record = {}) {
     ssn: String(record.ssn || '').trim(),
     medicare_number: String(record.medicare_number || '').trim(),
     medicaid_number: String(record.medicaid_number || '').trim(),
+    drivers_license_number: String(record.license_number || '').trim(),
   };
 }
 
@@ -191,7 +192,7 @@ function hasCredentialData(c) {
 }
 
 function hasSensitiveData(s) {
-  return !!(s.ssn || s.medicare_number || s.medicaid_number);
+  return !!(s.ssn || s.medicare_number || s.medicaid_number || s.drivers_license_number);
 }
 
 const originalOpen = Dialogs.prototype.open;

@@ -63,9 +63,14 @@ export async function clientFixture({ref='',latency=0}={}){
  w.addEventListener('error',e=>errors.push(e.error?.message||e.message));
  const observers=[],Observer=w.MutationObserver;w.MutationObserver=class extends Observer{constructor(cb){super(cb);observers.push(this);}};
  w.testDatabase={from,auth:{async getUser(){return {data:{user:{id:owner}}};},async getSession(){return {data:{session:{user:{id:owner},access_token:'SYNTHETIC-INVALID'}}};}},functions:{async invoke(name,{body}){
-  requests.push({table:name,action:body.action,started:Date.now()});await delay();const key=name==='client-sensitive'?'sensitive':name==='client-banking'?'banking':'credentials';
+  requests.push({table:name,action:body.action,payload:structuredClone(body),started:Date.now()});await delay();const key=name==='client-sensitive'?'sensitive':name==='client-banking'?'banking':'credentials';
   if(failSensitiveRead&&name==='client-sensitive'&&body.action==='get'){failSensitiveRead=false;return {data:null,error:new w.Error('Synthetic protected read failed')};}
-  if(body.action==='save')Object.assign(vault[key],body[key]||{});
+  if(body.action==='save'){
+   // mh_client_sensitive_save replaces all four identifiers; omitted keys
+   // become empty, so Object.assign alone would hide destructive payload bugs.
+   if(name==='client-sensitive')vault.sensitive=Object.fromEntries(['ssn','medicare_number','medicaid_number','drivers_license_number'].map(field=>[field,String(body.sensitive?.[field]??'').trim()]));
+   else Object.assign(vault[key],body[key]||{});
+  }
   return {data:{[key]:structuredClone(vault[key]),success:true},error:null};
  }}};
  w.eval(await bundle(ref));
