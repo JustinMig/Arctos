@@ -1,6 +1,6 @@
 import { esc } from './core.js';
 
-const labels = { weekly:'Weekly', biweekly:'Every 2 weeks', monthly:'Monthly' };
+const labels = { once:'One time', weekly:'Weekly', biweekly:'Every 2 weeks', monthly:'Monthly' };
 const fmtMoney = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' });
 const money = cents => fmtMoney.format(cents / 100);
 const centralDate = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit' });
@@ -10,6 +10,7 @@ const columns = 'id,name,amount_cents,first_due,frequency,revision';
 const DAY = 86400000;
 
 export function dueDates(bill, month) {
+  if (bill.frequency === 'once') return bill.first_due.slice(0,7) === month ? [bill.first_due] : [];
   const start = Date.parse(bill.first_due + 'T00:00:00Z');
   const first = Date.parse(month + '-01T00:00:00Z');
   const next = new Date(first);
@@ -46,10 +47,11 @@ export function dashboardBills(db, dialogs) {
     const host = list.node.querySelector('[data-bills-list]');
     if (error) { host.innerHTML='<button class="btn secondary" data-bills-retry>Retry</button>'; return; }
     if (!bills) {host.textContent='Loading bills…';return;}
-    host.innerHTML = rows.map(({bill,dates})=>`<article class="bill-row"><div><strong>${esc(bill.name)}</strong>
-      <small>${money(bill.amount_cents)} · ${labels[bill.frequency]} · Starts ${esc(bill.first_due)}</small>
+    const visibleRows = rows.filter(({bill,dates}) => bill.frequency !== 'once' || dates.length || bill.first_due.slice(0,7) > month);
+    host.innerHTML = visibleRows.map(({bill,dates})=>`<article class="bill-row"><div><strong>${esc(bill.name)}</strong>
+      <small>${money(bill.amount_cents)} · ${labels[bill.frequency]} · ${bill.frequency === 'once' ? 'Due' : 'Starts'} ${esc(bill.first_due)}</small>
       <small>${dates.length ? 'Due '+dates.map(d=>Number(d.slice(-2))).join(', ')+' · '+money(dates.length*bill.amount_cents)+' this month' : 'No payment due this month'}</small></div>
-      <button class="btn secondary" data-edit-bill="${esc(bill.id)}">Edit</button><button class="btn secondary" data-delete-bill="${esc(bill.id)}">Delete</button></article>`).join('') || '<p>No bills added yet.</p>';
+      <button class="btn secondary" data-edit-bill="${esc(bill.id)}">Edit</button><button class="btn secondary" data-delete-bill="${esc(bill.id)}">Delete</button></article>`).join('') || '<p>No bills to show.</p>';
   }
 
   async function read() {
@@ -80,7 +82,7 @@ export function dashboardBills(db, dialogs) {
     const editor = dialogs.open({title:bill?'Edit bill':'Add bill',body:`<form class="form-grid">
       <label class="field"><span>Bill name</span><input name="name" required maxlength="160" value="${esc(bill?.name || '')}"></label>
       <label class="field"><span>Amount per payment ($)</span><input type="number" name="amount" min="0.01" max="21474836.47" step="0.01" required value="${bill?(bill.amount_cents/100).toFixed(2):''}"></label>
-      <label class="field"><span>First due date</span><input type="date" name="first_due" required value="${esc(bill?.first_due || today())}"></label>
+      <label class="field"><span>Due date</span><input type="date" name="first_due" required value="${esc(bill?.first_due || today())}"></label>
       <label class="field"><span>Repeat</span><select name="frequency">${Object.entries(labels).map(([key,label])=>`<option value="${key}" ${key===(bill?.frequency || 'monthly')?'selected':''}>${label}</option>`).join('')}</select></label></form>`,
       footer:'<button class="btn primary" data-save="close">Save bill</button>',
       onSave:async form=>{
@@ -107,7 +109,7 @@ export function dashboardBills(db, dialogs) {
       const bill=bills?.find(row=>row.id===(button.dataset.editBill || button.dataset.deleteBill));
       if(!bill)return;
       if(button.dataset.editBill) {edit(bill);return;}
-      if(!window.confirm('Delete the recurring bill “'+bill.name+'”?'))return;
+      if(!window.confirm('Delete the bill “'+bill.name+'”?'))return;
       button.disabled=true;
       try {
         const result=await db.from('dashboard_bills').delete().eq('id',bill.id).eq('revision',bill.revision).select('id').maybeSingle();

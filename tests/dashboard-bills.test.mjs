@@ -13,3 +13,10 @@ test('monthly schedules return to the original due day after short months',()=>{
   assert.deepEqual(dates('monthly','2023-01-31','2025-02'),['2025-02-28']);
   assert.deepEqual(dates('monthly','2023-01-31','2025-03'),['2025-03-31']);
 });
+
+test('one-time bills count only in the month of their due date',()=>{
+  assert.deepEqual(dates('once','2026-12-31','2026-11'),[]);
+  assert.deepEqual(dates('once','2026-12-31','2026-12'),['2026-12-31']);
+  assert.deepEqual(dates('once','2026-12-31','2027-01'),[]);
+  assert.deepEqual(dates('once','2026-12-31','2027-12'),[]);
+});
