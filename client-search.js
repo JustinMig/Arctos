@@ -116,6 +116,12 @@ export function clientSearchMarkup(s,agents=[]) {
     <div class="client-birthday-tools"><button type="button" class="btn secondary" data-birthday-select>Choose Birthday Clients for Text</button><button type="button" class="btn primary" data-birthday-send hidden>Mass Text Selected (<span data-birthday-selected>0</span>)</button></div>
     <div id="client-birthday-results" aria-live="polite"></div>
   </section>
+  <section id="client-turning-65" class="client-birthday-archive" aria-label="Turning 65" hidden>
+    <header class="client-deceased-head"><div><h2>Turning 65</h2>
+      <p>Clients appear three months before turning 65. You can remove them from this list one month after their birthday.</p></div>
+      <button type="button" class="btn secondary" data-close-turning>← Back to Client Search</button></header>
+    <div role="status"></div><div class="client-birthday-list" data-turning-results aria-live="polite"></div>
+  </section>
   <section id="client-medicare-review-list" class="client-birthday-archive client-medicare-review-archive" aria-label="Completed Medicare reviews" hidden>
     <header class="client-deceased-head"><div><h2 data-medicare-review-heading>Medicare Reviews</h2>
       <p>Clients with the Medicare review checkbox checked on their Overview. The list and checkboxes start fresh each September 1.</p></div>

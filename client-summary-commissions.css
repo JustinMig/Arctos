@@ -48,7 +48,7 @@
 }
 
 /* Six compact client counters; completed reviews sit beside Birthdays. */
-.client-summary-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-width:1160px}
+.client-summary-grid{grid-template-columns:repeat(7,minmax(0,1fr));max-width:1160px}
 .client-summary-grid .client-summary-card.is-reviews{cursor:pointer;font:inherit;background:#edf5f1;border-color:#c2d9cd;color:#26513c}
 .client-summary-grid .client-summary-card.is-reviews .client-summary-icon{background:#d7e9df;color:#487b60}
 .client-summary-grid .client-summary-card.is-reviews:hover{background:#e1eee7;border-color:#739c85}

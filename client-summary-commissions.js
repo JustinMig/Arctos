@@ -147,6 +147,7 @@ mhRepository.commissions = async function commissionsCompat({ type, agent } = {}
 };
 
 function statCard(kind, label) {
+  if (kind === 'turning') return `<button type="button" class="client-summary-card is-birthdays" data-open-turning aria-controls="client-turning-65"><span class="client-summary-icon">${ICONS.birthdays}</span><strong data-turning-count>—</strong><span class="client-summary-label">Turning 65</span></button>`;
   if (kind === 'reviews') return `<button type="button" class="client-summary-card is-reviews" data-open-medicare-reviews aria-controls="client-medicare-review-list" aria-expanded="false" title="Open clients with the Medicare review checkbox checked"><span class="client-summary-icon">${ICONS.reviews}</span><strong data-client-summary="reviews">—</strong><span class="client-summary-label" data-client-review-card-label>Medicare Reviews ${medicareReviewYear()}</span></button>`;
   if (kind === 'deceased' || kind === 'birthdays') {
     const archive = kind === 'deceased';
@@ -165,14 +166,25 @@ function ensureClientStats(panel) {
   grid.dataset.clientSummaryGrid = 'true';
   grid.setAttribute('aria-label','Client totals');
   grid.setAttribute('aria-live','polite');
-  grid.innerHTML = [statCard('total','Total Clients'),statCard('medicare','Medicare Clients'),statCard('life','Life Clients'),statCard('deceased','Deceased Clients'),statCard('birthdays','Birthdays'),statCard('reviews','Medicare Reviews')].join('');
+  grid.innerHTML = [statCard('total','Total Clients'),statCard('medicare','Medicare Clients'),statCard('life','Life Clients'),statCard('deceased','Deceased Clients'),statCard('birthdays','Birthdays'),statCard('turning','Turning 65'),statCard('reviews','Medicare Reviews')].join('');
   panel.before(grid);
   void refreshClientStats(grid);
+}
+async function refreshTurningCount(grid, token) {
+  const node = grid.querySelector('[data-turning-count]');
+  try {
+    const { count, error } = await supabase.rpc('turning_65_clients', {}, { count:'exact', head:true });
+    if (error) throw error;
+    if (grid.isConnected && token === statsToken) node.textContent = String(count);
+  } catch {
+    if (grid.isConnected && token === statsToken) node.textContent = '—';
+  }
 }
 async function refreshClientStats(existing = null) {
   const grid = existing?.isConnected ? existing : document.querySelector('[data-client-summary-grid]');
   if (!grid) return;
   const token = ++statsToken;
+  void refreshTurningCount(grid, token);
   const year=medicareReviewYear();
   const reviewLabel=grid.querySelector('[data-client-review-card-label]');
   if(reviewLabel)reviewLabel.textContent='Medicare Reviews '+year;
@@ -299,12 +311,13 @@ if (app) new MutationObserver(mutations => {
   if (mutations.some(mutation => [...mutation.addedNodes].some(node => node instanceof Element && (node.matches?.('.client-search-panel,dialog.commissions-dialog') || node.querySelector?.('.client-search-panel,dialog.commissions-dialog'))))) enhance(app);
 }).observe(app,{childList:true,subtree:true});
 enhance();
+window.addEventListener('mig:turning-65-changed',()=>void refreshClientStats());
 window.addEventListener('mig:client-review-changed',()=>void refreshClientStats());
 
 /* Birthday totals follow the live month in Central time. No stale monthly
    snapshots or scheduled job required; the 1st updates on the next view. */
 const birthdayMonthKey=()=>new Intl.DateTimeFormat('en-CA',{
-  timeZone:'America/Chicago',year:'numeric',month:'2-digit'
+  timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'
 }).format(new Date());
 let lastBirthdayMonth=birthdayMonthKey();
 document.addEventListener('visibilitychange',()=>{

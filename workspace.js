@@ -1,3 +1,4 @@
+import { bindTurning65 } from './turning-65.js';
 import {openMassText} from './mass-text.js';
 import { NAV, CLIENT_TABS, esc, disconnectedRepository, todayKey, parseISO, dateText, dateISO, isoDate, monthDays, longDate, timeLabel, sortAppointmentsByStartTime, hydrate, serializable } from './core.js';
 import { clientSearchMarkup, clientResultsMarkup, clientResultMarkup, clientResultContent, clientSortDirectionOptions, clientSortDescription } from './client-search.js?v=birthday-bulk-text-1';
@@ -75,6 +76,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   const initialCalendarKey = calendarMonthKey(new Date(now.getFullYear(), now.getMonth(), 1, 12));
   const initialCalendarCache = readCalendarSession(initialCalendarKey);
+  let refreshTurning65;
   const state = {
     route: 'dashboard', month: new Date(now.getFullYear(), now.getMonth(), 1, 12),
     events: initialCalendarCache?.events || [], calendarToken: 0,
@@ -145,6 +147,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       bindSearch();
       bindDeceasedArchive();
       bindBirthdayArchive();
+      refreshTurning65 = bindTurning65(root, supabase, openClient);
       bindMedicareReviewArchive();
       // Start client enhancements while the user is searching, before they open the editor.
       if (ensureClientFeatures) void ensureClientFeatures().catch(error => console.error('Client features unavailable:', error));
@@ -659,6 +662,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     }
     if (state.archive.open) void loadDeceasedClients(false);
     if (state.birthdays.open) void loadBirthdays();
+    void refreshTurning65?.();
     if (state.reviews.open) void loadMedicareReviews();
   }
   function wireTabs(node) {
@@ -1972,7 +1976,11 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   window.addEventListener('mig:calendar-refresh-request', refreshVisibleCalendar);
   window.addEventListener('mig:calendar-refreshed', applyCalendarRefresh);
   // The birthday panel stays correct if the app is left open over the 1st.
+  const centralDay = new Intl.DateTimeFormat("en-US", { timeZone:"America/Chicago" });
+  let turningDay = centralDay.format(new Date());
   const refreshBirthdayMonth=()=>{
+    const day = centralDay.format(new Date());
+    if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); }
     if(state.destroyed||state.route!=='clients'||!state.birthdays.open)return;
     const newMonth=birthdayMonth();
     if(state.birthdays.month!==newMonth){

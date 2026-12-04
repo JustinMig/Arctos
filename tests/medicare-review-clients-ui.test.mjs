@@ -31,6 +31,7 @@ test('review card opens checked clients, saves a cleared check, updates totals a
     const q={};for(const key of ['select','eq','order','limit'])q[key]=()=>q;
     q.then=resolve=>resolve({data:[]});return q;
   }, rpc(name,args,options){
+    if(name==='turning_65_clients')return Promise.resolve({count:0});
     if(name==='client_birthdays_this_month')return Promise.resolve({data:[]});
     if(name==='client_medicare_review_status')return Promise.resolve({data:{review_year:year,completed:reviewed}});
     if(name==='set_client_medicare_review_completed'){
@@ -50,7 +51,7 @@ test('review card opens checked clients, saves a cleared check, updates totals a
   await settle();
   const doc=w.document,card=doc.querySelector('[data-open-medicare-reviews]');
   assert.ok(card);
-  assert.equal(doc.querySelectorAll('[data-client-summary-grid] .client-summary-card').length,6);
+  assert.equal(doc.querySelectorAll('[data-client-summary-grid] .client-summary-card').length,7);
   assert.equal(card.querySelector('strong').textContent,'1');
   card.click();await settle();
   assert.equal(doc.querySelector('#client-active-search').hidden,true);
