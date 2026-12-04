@@ -262,7 +262,7 @@ let browser;
  result.tests.push('mobile menu opens and closes after navigation without horizontal overflow');
  // Home is a daily agenda; the expensive month grid should remain unopened.
  await page.waitForSelector('.daily-dashboard');
- assert.equal(await page.locator('.daily-stat').count(),3);
+ assert.equal(await page.locator('.daily-stat').count(),4);
  assert.equal(await page.locator('.daily-dashboard [data-add-client]').count(),1);
  assert.equal(await page.locator('[data-new-appointment]').count(),1);
  assert.equal(await page.locator('.daily-calendar').getAttribute('open'),null);

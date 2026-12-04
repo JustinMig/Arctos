@@ -139,10 +139,11 @@ export function dailyDashboardMarkup(events = [], loaded = false, date = new Dat
     '<div class="daily-hero-actions"><button type="button" class="btn primary" data-new-appointment>+ Appointment</button>' +
     '<button type="button" class="btn secondary" data-add-client>+ New Client</button>' +
     '<a class="btn secondary" href="#/clients">Find Client</a></div></header>' +
-    '<div class="daily-stats" aria-label="Appointment overview">' +
+    '<div class="daily-stats" aria-label="Dashboard overview">' +
     metric('Today',todays.length,'Active appointments','today') +
     metric('Follow-ups',followups.length,'Need rescheduling','followups') +
-    metric('Coming up',upcoming.length,'Later this month','upcoming') + '</div>' +
+    metric('Coming up',upcoming.length,'Later this month','upcoming') +
+    '<button type="button" class="daily-stat daily-stat-bills" data-open-bills><span>Bills</span><strong>—</strong><small>This month</small></button></div>' +
     '<div class="daily-work-grid">' +
     '<section class="daily-work-section"><header><div><h3>Today\'s Schedule</h3><p>Your scheduled visits and calls</p></div>' +
     '<button type="button" class="daily-text-action" data-daily-open-today>View day →</button></header>' +

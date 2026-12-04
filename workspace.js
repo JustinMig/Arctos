@@ -1,3 +1,4 @@
+import { dashboardBills } from './dashboard-bills.js';
 import { bindTurning65 } from './turning-65.js';
 import {openMassText} from './mass-text.js';
 import { NAV, CLIENT_TABS, esc, disconnectedRepository, todayKey, parseISO, dateText, dateISO, isoDate, monthDays, longDate, timeLabel, sortAppointmentsByStartTime, hydrate, serializable } from './core.js';
@@ -16,6 +17,7 @@ import { shell, TOOLS, icon, empty, note, pending, saveFooter, options, input, d
 export function createWorkspace(root, repository = disconnectedRepository, { ensureClientFeatures, ensureCampaignFeatures, ensureLeadFeatures, ensureQuickFeatures } = {}) {
   if (!(root instanceof HTMLElement)) throw new TypeError('Arctos needs an application root.');
   const dialogs = new Dialogs();
+  const bills = dashboardBills(supabase, dialogs);
   let resultsDraw = 0;
   let campaignFeature = null, campaignModule = null;
   let workFeature = null, workModule = null;
@@ -1070,6 +1072,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       if(cached){rows=cached.events;loaded=true;}
     }
     host.innerHTML=dailyDashboardMarkup(rows,connected&&loaded,new Date());
+    bills.bind(host.querySelector("[data-open-bills]"));
     host.querySelectorAll('[data-new-appointment]').forEach(button=>button.onclick=()=>openAppointment());
     host.querySelectorAll('[data-add-client]').forEach(button=>button.onclick=()=>openClient());
     host.querySelectorAll('[data-daily-open-today]').forEach(button=>button.onclick=()=>openDay('today',todayKey()));
@@ -1980,6 +1983,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const centralDay = new Intl.DateTimeFormat("en-US", { timeZone:"America/Chicago" });
   let turningDay = centralDay.format(new Date());
   const refreshBirthdayMonth=()=>{
+    bills.tick();
     const day = centralDay.format(new Date());
     if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); }
     if(state.destroyed||state.route!=='clients'||!state.birthdays.open)return;
