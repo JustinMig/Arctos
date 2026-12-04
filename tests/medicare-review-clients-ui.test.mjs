@@ -31,7 +31,10 @@ test('review card opens checked clients, saves a cleared check, updates totals a
     const q={};for(const key of ['select','eq','order','limit'])q[key]=()=>q;
     q.then=resolve=>resolve({data:[]});return q;
   }, rpc(name,args,options){
-    if(name==='turning_65_clients')return Promise.resolve({count:0});
+    if(name==='turning_65_clients'){
+      if(options?.head)return Promise.resolve({count:reviewed?0:1});
+      return {order(){return this;},range:async()=>({data:reviewed?[]:[{...client,birthday:'2027-01-10',removable_on:'2027-02-10'}]})};
+    }
     if(name==='client_birthdays_this_month')return Promise.resolve({data:[]});
     if(name==='client_medicare_review_status')return Promise.resolve({data:{review_year:year,completed:reviewed}});
     if(name==='set_client_medicare_review_completed'){
@@ -72,5 +75,14 @@ test('review card opens checked clients, saves a cleared check, updates totals a
   doc.querySelector('[data-close-medicare-reviews]').click();
   assert.equal(doc.querySelector('#client-active-search').hidden,false);
   assert.equal(doc.querySelector('#client-medicare-review-list').hidden,true);
+  const turning=doc.querySelector('[data-open-turning]');
+  assert.equal(turning.querySelector('strong').textContent,'1');
+  turning.click();await settle();
+  doc.querySelector('[data-turning-client]').click();await settle();
+  const turningCheck=doc.querySelector('dialog[open] [data-client-review-manual]');
+  turningCheck.checked=true;turningCheck.dispatchEvent(new w.Event('change'));await settle();
+  assert.equal(turning.querySelector('strong').textContent,'0');
+  assert.equal(doc.querySelector('[data-turning-client]'),null);
+  assert.match(doc.querySelector('[data-turning-results]').textContent,/No clients/);
   assert.deepEqual(errors,[]);
 });

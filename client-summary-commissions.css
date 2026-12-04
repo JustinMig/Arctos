@@ -71,3 +71,9 @@
 @media(max-width:390px){
  .client-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.client-summary-grid .client-summary-card.is-turning{background:#175ba0;border-color:#124c87;cursor:pointer;font:inherit}
+.client-summary-card.is-turning strong,.client-summary-card.is-turning .client-summary-label{color:#fff}
+.client-summary-card.is-turning .client-summary-icon{background:#dbeeff;color:#164e82}
+.client-summary-grid .client-summary-card.is-turning:hover{background:#124c87}
+.client-summary-grid .client-summary-card.is-turning:focus-visible{outline:3px solid #2269a8;outline-offset:2px}

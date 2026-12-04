@@ -147,7 +147,7 @@ mhRepository.commissions = async function commissionsCompat({ type, agent } = {}
 };
 
 function statCard(kind, label) {
-  if (kind === 'turning') return `<button type="button" class="client-summary-card is-birthdays" data-open-turning aria-controls="client-turning-65"><span class="client-summary-icon">${ICONS.birthdays}</span><strong data-turning-count>—</strong><span class="client-summary-label">Turning 65</span></button>`;
+  if (kind === 'turning') return `<button type="button" class="client-summary-card is-turning" data-open-turning aria-controls="client-turning-65"><span class="client-summary-icon">${ICONS.birthdays}</span><strong data-turning-count>—</strong><span class="client-summary-label">Turning 65</span></button>`;
   if (kind === 'reviews') return `<button type="button" class="client-summary-card is-reviews" data-open-medicare-reviews aria-controls="client-medicare-review-list" aria-expanded="false" title="Open clients with the Medicare review checkbox checked"><span class="client-summary-icon">${ICONS.reviews}</span><strong data-client-summary="reviews">—</strong><span class="client-summary-label" data-client-review-card-label>Medicare Reviews ${medicareReviewYear()}</span></button>`;
   if (kind === 'deceased' || kind === 'birthdays') {
     const archive = kind === 'deceased';

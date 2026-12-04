@@ -449,6 +449,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     host.querySelectorAll('[data-client-id]').forEach(node=>node.onclick=()=>openClient(node.dataset.clientId));
   }
   function reviewCheckoffChanged() {
+    void refreshTurning65?.();
     window.dispatchEvent(new CustomEvent('mig:client-review-changed'));
     if(state.route==='clients'&&state.reviews.open)void loadMedicareReviews();
   }
