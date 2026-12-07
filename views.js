@@ -204,7 +204,7 @@ const navAction = (tool, text) => '<button type="button" class="nav-child nav-ac
 export function navigationMarkup(route) {
   const medicareActive=route==='athena-medicare';
   const workActive=['work','campaigns'].includes(route);
-  const moreActive=['carriers','agents','settings'].includes(route);
+  const moreActive=['carriers','agents','settings','life-quoter'].includes(route);
   const direct=(key,label,iconKey=key)=>{
     const active=route===key;
     return '<a class="nav-primary' + (active?' active':'') + '" href="#/' + key + '"' + (active?' aria-current="page"':'') + '>' + navSymbol(iconKey) + '<span>' + esc(label) + '</span></a>';
@@ -219,7 +219,7 @@ export function navigationMarkup(route) {
   };
   // Keep the five daily shortcuts in the persistent toolbar; other
   // administration and reporting destinations remain under More.
-  const moreChildren=navLink('carriers','Carriers',route)+navLink('agents','Agents & Admin',route)+
+  const moreChildren=navLink('life-quoter','Life Insurance Quoter',route)+navLink('carriers','Carriers',route)+navLink('agents','Agents & Admin',route)+
     navAction('commissions','Commissions');
   const more='<div class="nav-section nav-section-more" data-nav-section="more">' +
     '<button type="button" class="nav-primary nav-more-trigger'+(moreActive?' active':'')+
