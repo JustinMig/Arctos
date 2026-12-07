@@ -6,7 +6,7 @@ const money = cents => fmtMoney.format(cents / 100);
 const centralDate = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit' });
 const today = () => centralDate.format(new Date());
 const monthName = new Intl.DateTimeFormat('en-US', { month:'long', year:'numeric', timeZone:'UTC' });
-const columns = 'id,name,amount_cents,first_due,frequency,revision';
+const columns = 'id,name,amount_cents,first_due,frequency,revision,paid_months';
 const DAY = 86400000;
 
 export function dueDates(bill, month) {
@@ -36,6 +36,8 @@ export function dashboardBills(db, dialogs) {
     const monthText = monthName.format(new Date(month+'-01T00:00:00Z'));
     const rows = (bills || []).map(bill => ({bill, dates:dueDates(bill, month)}));
     const total = rows.reduce((sum,{bill,dates})=>sum+bill.amount_cents*dates.length,0);
+    const paid = rows.reduce((sum, {bill, dates}) =>
+      sum + (bill.paid_months.includes(month) ? bill.amount_cents * dates.length : 0), 0);
     if (card?.isConnected) {
       card.querySelector('strong').textContent = bills && !error ? money(total) : '—';
       card.querySelector('small').textContent = error ? 'Open to retry' : monthText;
@@ -43,7 +45,7 @@ export function dashboardBills(db, dialogs) {
     if (!list?.node.isConnected) return;
     list.error(error);
     const summary = list.node.querySelector('[data-bills-summary]');
-    summary.textContent = bills && !error ? monthText+' · '+money(total)+' due' : '';
+    summary.textContent = bills && !error ? monthText+' · '+money(paid)+' paid · '+money(total-paid)+' remaining' : '';
     const host = list.node.querySelector('[data-bills-list]');
     if (error) { host.innerHTML='<button class="btn secondary" data-bills-retry>Retry</button>'; return; }
     if (!bills) {host.textContent='Loading bills…';return;}
@@ -51,6 +53,7 @@ export function dashboardBills(db, dialogs) {
     host.innerHTML = visibleRows.map(({bill,dates})=>`<article class="bill-row"><div><strong>${esc(bill.name)}</strong>
       <small>${money(bill.amount_cents)} · ${labels[bill.frequency]} · ${bill.frequency === 'once' ? 'Due' : 'Starts'} ${esc(bill.first_due)}</small>
       <small>${dates.length ? 'Due '+dates.map(d=>Number(d.slice(-2))).join(', ')+' · '+money(dates.length*bill.amount_cents)+' this month' : 'No payment due this month'}</small></div>
+      ${dates.length ? `<label><input type="checkbox" data-paid-bill="${esc(bill.id)}" data-month="${month}" ${bill.paid_months.includes(month) ? 'checked' : ''}> Paid for ${monthText}</label>` : ''}
       <button class="btn secondary" data-edit-bill="${esc(bill.id)}">Edit</button><button class="btn secondary" data-delete-bill="${esc(bill.id)}">Delete</button></article>`).join('') || '<p>No bills to show.</p>';
   }
 
@@ -101,6 +104,26 @@ export function dashboardBills(db, dialogs) {
   }
   function open() {
     list=dialogs.open({title:'Bills',body:'<div class="panel-heading"><strong data-bills-summary></strong><button class="btn primary" data-add-bill>Add bill</button></div><div data-bills-list></div>'});
+    list.node.addEventListener('change', async event => {
+      const input = event.target.closest('[data-paid-bill]');
+      if (!input) return;
+      const bill = bills.find(row => row.id === input.dataset.paidBill);
+      const month = input.dataset.month;
+      const months = bill.paid_months.filter(value => value !== month);
+      if (input.checked) months.push(month);
+      input.disabled = true;
+      try {
+        const result = await db.from('dashboard_bills')
+          .update({paid_months: months, revision: crypto.randomUUID()})
+          .eq('id', bill.id).eq('revision', bill.revision).select('id').maybeSingle();
+        if (result.error) throw result.error;
+        await afterWrite();
+        if (!result.data) list.error('This bill changed. Review its refreshed payment status.');
+      } catch (e) {
+        draw();
+        list.error(e.message || 'Could not save payment status.');
+      }
+    });
     list.node.addEventListener('click',async event=>{
       const button=event.target.closest('button');
       if(!button)return;
