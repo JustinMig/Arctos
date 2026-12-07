@@ -1,9 +1,3 @@
-import { mhRepository } from './supabase-repository.js';
-import { Dialogs } from './dialogs.js';
-import { hydrate, serializable } from './core.js';
-import { clientForm, saveFooter, icon, empty } from './views.js';
-
-const dialogs = new Dialogs();
 let scanTimer = null;
 let scanning = false;
 
@@ -29,76 +23,8 @@ function installStyles() {
   document.head.append(style);
 }
 
-function wireTabs(node) {
-  const buttons = Array.from(node.querySelectorAll('[data-tab]'));
-  function choose(button) {
-    buttons.forEach(b => {
-      b.setAttribute('aria-selected', String(b === button));
-      b.tabIndex = b === button ? 0 : -1;
-    });
-    node.querySelectorAll('[data-panel]').forEach(panel => panel.hidden = panel.dataset.panel !== button.dataset.tab);
-  }
-  buttons.forEach((button, index) => {
-    button.onclick = () => choose(button);
-    button.onkeydown = event => {
-      const next = event.key === 'ArrowRight' ? (index + 1) % buttons.length : event.key === 'ArrowLeft' ? (index + buttons.length - 1) % buttons.length : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
-      if (next < 0) return;
-      event.preventDefault();
-      choose(buttons[next]);
-      buttons[next].focus();
-    };
-  });
-}
-
-function existingClientDialog(clientId) {
-  return Array.from(document.querySelectorAll('dialog.client-dialog')).find(dialog => dialog.dataset.smsClientId === clientId) || null;
-}
-
-function openClientRecord(clientId, invoker = null) {
-  if (!clientId) return;
-  const existing = existingClientDialog(clientId);
-  if (existing) {
-    existing.focus();
-    existing.querySelector('h2')?.focus({ preventScroll:true });
-    return;
-  }
-
-  if (invoker instanceof HTMLElement) invoker.dataset.clientId = clientId;
-  let record = {};
-  const controller = dialogs.open({
-    title: 'Client Information',
-    hint: 'Opened directly from Communications',
-    icon: icon('client', true),
-    kind: 'client-dialog',
-    body: '<p class="subtle">Loading client information…</p>',
-    footer: saveFooter('Save Client'),
-    onSave: async form => {
-      const saved = await mhRepository.saveClient({ ...record, ...serializable(form) }, { expectedVersion: record.updated_at || null });
-      if (!saved?.id) throw new Error('The save was not confirmed by the database. Your changes remain open.');
-      record = saved;
-      return saved;
-    }
-  });
-
-  const mount = loaded => {
-    if (!controller.node.isConnected) return;
-    record = loaded;
-    controller.node.dataset.smsClientId = clientId;
-    controller.node.querySelector('.modal-body').innerHTML = clientForm(mhRepository.connected === true, mhRepository.agents || []);
-    const form = controller.node.querySelector('form');
-    hydrate(form, record);
-    wireTabs(controller.node);
-    controller.attachForm(form);
-  };
-
-  mhRepository.getClient(clientId).then(loaded => {
-    if (!loaded?.id) throw new Error('The client could not be found.');
-    mount(loaded);
-  }).catch(error => {
-    if (!controller.node.isConnected) return;
-    controller.node.querySelector('.modal-body').innerHTML = empty('Client unavailable', error instanceof Error ? error.message : 'Please close this window and retry.');
-    controller.node.querySelector('[data-save]')?.setAttribute('disabled', '');
-  });
+function openClientRecord(clientId) {
+  if (clientId) window.dispatchEvent(new CustomEvent('mig:open-communications-client', {detail: {clientId}}));
 }
 
 function makeOpenButton(clientId, label = 'Open Client') {
@@ -111,7 +37,7 @@ function makeOpenButton(clientId, label = 'Open Client') {
   button.onclick = event => {
     event.preventDefault();
     event.stopPropagation();
-    openClientRecord(clientId, button);
+    openClientRecord(clientId);
   };
   return button;
 }
