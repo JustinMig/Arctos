@@ -1967,6 +1967,10 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     drawDailyDashboard();
   };
 
+  const openCommunicationsClient = event => {
+    if (event.detail?.clientId) void openClient(event.detail.clientId);
+  };
+  window.addEventListener('mig:open-communications-client', openCommunicationsClient);
   window.addEventListener('hashchange', changeRoute);
   window.addEventListener('keydown', escapeMenu);
   // Keep other agents' new bookings visible without requiring navigation or reload.
@@ -2012,6 +2016,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     athenaFeature?.destroy();
     dialogs.destroy();
     window.removeEventListener('mig:communications-appointment',callReviewAppointment);
+    window.removeEventListener('mig:open-communications-client', openCommunicationsClient);
     window.removeEventListener('hashchange', changeRoute);
     window.removeEventListener('keydown', escapeMenu);
     clearInterval(calendarPoll);
