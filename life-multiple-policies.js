@@ -55,7 +55,9 @@ function bindLifePanel(form, panel) {
 function renderLifePanel(form, policies = []) {
   const panel=form.querySelector('[data-panel="life"]');if(!panel)return;const rows=policies.length?policies.map(policyFromRow):[{}];
   panel.innerHTML=`<div class="life-policy-toolbar"><div><h3>Life Insurance Policies</h3><p>Add each carrier or policy separately. Policies stay collapsed until you open them.</p></div><button type="button" class="btn primary" data-add-life-policy>+ Add Policy</button></div><div class="life-policy-list" data-life-policy-list>${rows.map((policy,index)=>policyMarkup(policy,index,{open:false,removable:index>0})).join('')}</div><p class="life-policy-status">${policies.length?`${policies.length} saved polic${policies.length===1?'y':'ies'}`:'No saved life policies yet.'}</p>`;
-  panel.dataset.nextPolicyIndex=String(rows.length);bindLifePanel(form,panel);wireDates(panel);if(policies.length){const productLife=form.elements.namedItem('product_life');if(productLife)productLife.checked=true;}
+  panel.dataset.nextPolicyIndex = String(rows.length);
+  bindLifePanel(form, panel);
+  wireDates(panel);
 }
 function parsePolicies(record={}) {
   const indexes=new Set();Object.keys(record).forEach(key=>{const match=/^life_policy_(\d+)_/.exec(key);if(match)indexes.add(Number(match[1]));});
