@@ -6,7 +6,7 @@ const money = cents => fmtMoney.format(cents / 100);
 const centralDate = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit' });
 const today = () => centralDate.format(new Date());
 const monthName = new Intl.DateTimeFormat('en-US', { month:'long', year:'numeric', timeZone:'UTC' });
-const columns = 'id,name,amount_cents,first_due,frequency,revision,paid_months';
+const columns = 'id,name,amount_cents,first_due,frequency,revision,paid_months,paid_dates';
 const DAY = 86400000;
 
 export function dueDates(bill, month) {
@@ -28,19 +28,35 @@ export function dueDates(bill, month) {
   return dates;
 }
 
+function isPaid(bill, date) {
+  return bill.paid_dates.includes(date) || bill.paid_months.includes(date.slice(0,7));
+}
+
+function paymentUpdate(bill, date, checked) {
+  const month = date.slice(0,7);
+  const dates = new Set(bill.paid_dates);
+  if (bill.paid_months.includes(month)) {
+    for (const due of dueDates(bill, month)) dates.add(due);
+  }
+  if (checked) dates.add(date);
+  else dates.delete(date);
+  return {paid_dates: [...dates].sort(), paid_months: bill.paid_months.filter(value => value !== month)};
+}
+
 export function dashboardBills(db, dialogs) {
   let card, list, bills, pending, lastRead = 0;
   let error = '';
+  const saving = new Set();
   function draw() {
     const month = today().slice(0,7);
     const monthText = monthName.format(new Date(month+'-01T00:00:00Z'));
     const rows = (bills || []).map(bill => ({bill, dates:dueDates(bill, month)}));
     const total = rows.reduce((sum,{bill,dates})=>sum+bill.amount_cents*dates.length,0);
     const paid = rows.reduce((sum, {bill, dates}) =>
-      sum + (bill.paid_months.includes(month) ? bill.amount_cents * dates.length : 0), 0);
+      sum + bill.amount_cents * dates.filter(date => isPaid(bill, date)).length, 0);
     if (card?.isConnected) {
-      card.querySelector('strong').textContent = bills && !error ? money(total) : '—';
-      card.querySelector('small').textContent = error ? 'Open to retry' : monthText;
+      card.querySelector('strong').textContent = bills && !error ? money(total-paid) : '—';
+      card.querySelector('small').textContent = error ? 'Open to retry' : monthText+' remaining';
     }
     if (!list?.node.isConnected) return;
     list.error(error);
@@ -50,11 +66,11 @@ export function dashboardBills(db, dialogs) {
     if (error) { host.innerHTML='<button class="btn secondary" data-bills-retry>Retry</button>'; return; }
     if (!bills) {host.textContent='Loading bills…';return;}
     const visibleRows = rows.filter(({bill,dates}) => bill.frequency !== 'once' || dates.length || bill.first_due.slice(0,7) > month);
-    host.innerHTML = visibleRows.map(({bill,dates})=>`<article class="bill-row"><div><strong>${esc(bill.name)}</strong>
-      <small>${money(bill.amount_cents)} · ${labels[bill.frequency]} · ${bill.frequency === 'once' ? 'Due' : 'Starts'} ${esc(bill.first_due)}</small>
-      <small>${dates.length ? 'Due '+dates.map(d=>Number(d.slice(-2))).join(', ')+' · '+money(dates.length*bill.amount_cents)+' this month' : 'No payment due this month'}</small></div>
-      ${dates.length ? `<label><input type="checkbox" data-paid-bill="${esc(bill.id)}" data-month="${month}" ${bill.paid_months.includes(month) ? 'checked' : ''}> Paid for ${monthText}</label>` : ''}
-      <button class="btn secondary" data-edit-bill="${esc(bill.id)}">Edit</button><button class="btn secondary" data-delete-bill="${esc(bill.id)}">Delete</button></article>`).join('') || '<p>No bills to show.</p>';
+    host.innerHTML = visibleRows.flatMap(({bill,dates}) => (dates.length ? dates : [null]).map(date => `<article class="bill-row"><div><strong>${esc(bill.name)}</strong>
+      <small>${money(bill.amount_cents)} · ${labels[bill.frequency]} · ${date ? 'Due '+esc(date) : 'Starts '+esc(bill.first_due)}</small>
+      ${date ? '' : '<small>No payment due this month</small>'}</div>
+      ${date ? `<label><input type="checkbox" data-paid-bill="${esc(bill.id)}" data-date-due="${date}" ${isPaid(bill,date) ? 'checked' : ''} ${saving.has(bill.id) ? 'disabled' : ''}> Paid</label>` : ''}
+      <button class="btn secondary" data-edit-bill="${esc(bill.id)}">Edit bill</button><button class="btn secondary" data-delete-bill="${esc(bill.id)}">Delete bill</button></article>`)).join('') || '<p>No bills to show.</p>';
   }
 
   async function read() {
@@ -108,18 +124,23 @@ export function dashboardBills(db, dialogs) {
       const input = event.target.closest('[data-paid-bill]');
       if (!input) return;
       const bill = bills.find(row => row.id === input.dataset.paidBill);
-      const month = input.dataset.month;
-      const months = bill.paid_months.filter(value => value !== month);
-      if (input.checked) months.push(month);
-      input.disabled = true;
+      if (!bill || saving.has(bill.id)) return;
+      const changes = paymentUpdate(bill, input.dataset.dateDue, input.checked);
+      saving.add(bill.id);
+      for (const box of list.node.querySelectorAll('[data-paid-bill]')) {
+        if (box.dataset.paidBill === bill.id) box.disabled = true;
+      }
       try {
         const result = await db.from('dashboard_bills')
-          .update({paid_months: months, revision: crypto.randomUUID()})
+          .update({...changes, revision: crypto.randomUUID()})
           .eq('id', bill.id).eq('revision', bill.revision).select('id').maybeSingle();
         if (result.error) throw result.error;
         await afterWrite();
+        saving.delete(bill.id);
+        draw();
         if (!result.data) list.error('This bill changed. Review its refreshed payment status.');
       } catch (e) {
+        saving.delete(bill.id);
         draw();
         list.error(e.message || 'Could not save payment status.');
       }
