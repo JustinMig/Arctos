@@ -17,52 +17,8 @@
   <link rel="stylesheet" href="/client-record-page-colors.css?v=medical-outer-border-2">
 </head>
 <body>
-  <div id="app"><div id="arctos-initial-loading" class="auth-loading" role="status">Opening Arctos…</div></div>
+  <div id="app"><div class="auth-loading" role="status">Opening Arctos…</div></div>
   <noscript>Arctos requires JavaScript. Enable it to use the workspace.</noscript>
-  <!-- Startup recovery must run even when the bundled JavaScript cannot load. -->
-  <script>
-    (function () {
-      var key = '_arctos_boot';
-      var recovering = false;
-      var timer;
-      function retryUrl() {
-        var fresh = new URL(location.href);
-        fresh.searchParams.set(key, String(Date.now()));
-        return fresh.href;
-      }
-      function isAuthCallback(url) {
-        var hash = new URLSearchParams(url.hash.slice(1));
-        return url.searchParams.has('code') || url.searchParams.has('recovery') ||
-          url.searchParams.has('error') || url.searchParams.has('error_code') ||
-          hash.has('access_token') || hash.has('refresh_token') ||
-          hash.has('type') || hash.has('error') || hash.has('error_code');
-      }
-      function recoverStartup() {
-        var loading = document.getElementById('arctos-initial-loading');
-        if (!loading || recovering) return;
-        recovering = true;
-        clearTimeout(timer);
-        var current = new URL(location.href);
-        if (!current.searchParams.has(key) && !isAuthCallback(current)) {
-          location.replace(retryUrl());
-          return;
-        }
-        loading.textContent = 'Arctos could not finish opening. Retry with the latest version.';
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn primary';
-        button.textContent = 'Retry Opening Arctos';
-        button.style.display = 'block';
-        button.style.margin = '16px auto 0';
-        button.addEventListener('click', function () { location.replace(retryUrl()); });
-        loading.appendChild(button);
-      }
-      document.addEventListener('error', function (event) {
-        if (event.target && event.target.id === 'arctos-entry') recoverStartup();
-      }, true);
-      timer = setTimeout(recoverStartup, 25000);
-    }());
-  </script>
-  <script id="arctos-entry" type="module" src="/app.js?v=birthday-bulk-text-1"></script>
+  <script type="module" src="/app.js?v=birthday-bulk-text-1"></script>
 </body>
 </html>
