@@ -848,7 +848,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       if(stageOne||stageTwo){
         window.dispatchEvent(new CustomEvent('mig:client-updated',{detail:{client_id:record.client_id,source:'athena-medicare'}}));
         busy=false;
-        location.hash=excluded?'#/medicare-clients':stageTwo&&!contactOutcome?'#/medicare-clients':'#/aep-review-clients';
+        location.hash=excluded?'#/medicare-clients':stageTwo&&!contactOutcome?'#/medicare-clients':aepIntake?.queue==='non-clients'?'#/aep-review-non-clients':'#/aep-review-clients';
         return;
       }
       renderEditor(record.form_data||{});
