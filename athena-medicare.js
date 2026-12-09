@@ -331,8 +331,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     ++epoch;
     host.innerHTML = '<div class="at-app">' + hero('A dedicated workspace for thoughtful Medicare conversations, from first enrollment to annual review.') +
       '<div class="at-home-grid">' +
-      '<button class="at-start-card" type="button" data-at-new="new_intake"><span class="at-card-num">01 / NEW</span><strong>New Medicare intake</strong><span class="at-card-link">Start intake →</span></button>' +
-      '<button class="at-start-card" type="button" data-at-new="annual_review"><span class="at-card-num">02 / EXISTING</span><strong>Annual Medicare review</strong><span class="at-card-link">Start review →</span></button>' +
+      '<a class="at-btn at-btn-soft" href="#/medicare-clients">Open Medicare Clients →</a>' +
       '</div>' +
       '<div data-at-recovery-link hidden><button type="button" class="at-btn at-btn-soft" data-at-resume-local>Resume unsaved draft</button></div>' +
       '<div class="at-security-line"><strong>Private by design.</strong> Your records stay in this CRM under your existing access permissions. Never enter card CVVs, payment-card numbers or Social Security numbers in notes.</div></div>';
@@ -368,7 +367,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     const stageOne=Boolean(aepIntake?.source==='aep-stage-one'&&type==='annual_review');
     const stageTwo=Boolean(aepIntake?.source==='aep-stage-two'&&type==='annual_review');
     host.innerHTML='<div class="at-app">' + hero('A clear record of eligibility, needs, comparison, and follow-through.') +
-      '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Workspace</button>' +
+      '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Medicare Clients</button>' +
       '<div class="at-toolbar-right"><span class="at-kind">' + esc(heading) + '</span>' +
       (record?.id ? '<button type="button" class="at-btn at-btn-delete" data-at-delete>Delete</button>' : '') +
       '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save review')+'</button></div></div>' +
@@ -892,7 +891,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     mode='list';reset();
     const request=++epoch;
     host.innerHTML='<div class="at-app">'+hero('Your saved Athena reviews and new intakes, ready when you need them.')+
-      '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Workspace</button><button class="at-btn at-btn-primary" type="button" data-at-new="new_intake">+ New intake</button></div>'+
+      '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Medicare Clients</button><button class="at-btn at-btn-primary" type="button" data-at-new="new_intake">+ New intake</button></div>'+
       '<div class="at-saved-head"><div><h3>Saved Athena records</h3><p>Open to continue editing, or delete only the saved Athena record.</p></div>'+
       '<label class="at-field at-filter"><span>Search</span><input type="search" data-at-list-search placeholder="Name or status" autocomplete="off"></label></div>'+
       '<p class="at-list-status" data-at-status role="status">Loading saved reviews…</p><div data-at-saved-list class="at-saved-list"></div></div>';
@@ -988,7 +987,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
   function onClick(event){
     const target=event.target.closest('button');
     if(!target||!host?.contains(target))return;
-    if(target.hasAttribute('data-at-home')){if(canLeave())home();return;}
+    if(target.hasAttribute('data-at-home')){location.hash='#/medicare-clients';return;}
     if(target.hasAttribute('data-at-new')){newReview(target.dataset.atNew);return;}
     if(target.hasAttribute('data-at-saved')){void savedList();return;}
     if(target.hasAttribute('data-at-resume-local')){void recoverOnOpen();return;}
@@ -1144,7 +1143,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       node.querySelector('.at-home-grid')?.insertAdjacentElement('beforebegin',notice);
     }
   }
-  function mount(node){
+  function mount(node,entryKind=null){
     host=node;home();
     document.addEventListener('visibilitychange',onAppHidden);
     window.addEventListener('pagehide',onPageHide);
@@ -1168,7 +1167,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
       }else void openHandoffClient(node,handoff,stageContext);
     }
-    // Stay on the Athena home screen; offer local recovery only if a draft exists.
+    else if(entryKind==='new_intake'||entryKind==='annual_review')newReview(entryKind);
+    // Otherwise remain on the Athena recovery landing page.
   }
   function onToggle(event){
     if(!event.target.matches('[data-at-step]') || !event.target.open)return;
