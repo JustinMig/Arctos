@@ -211,7 +211,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         const rows=[],size=250;
         for (let offset=0;;offset+=size) {
           const {data,error}=await supabase.from('aep_client_cycle_progress')
-            .select('client_id,stage,athena_review_id').eq('cycle_year',cycle).order('client_id').range(offset,offset+size-1);
+            .select('client_id,stage,athena_review_id,contact_outcome').eq('cycle_year',cycle).order('client_id').range(offset,offset+size-1);
           if(error)throw error;
           rows.push(...(data||[]));
           if((data||[]).length<size)break;
@@ -228,6 +228,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const completed=new Set(progress.filter(p=>p.stage==='completed').map(p=>p.client_id));
       const completedRows=eligible.filter(c=>completed.has(c.id));
       if(completedCounter){completedCounter.textContent=completedRows.length.toLocaleString('en-US');completedCounter.setAttribute('aria-label',completedRows.length+' clients');}
+      const intakeProgress=new Map(progress.filter(p=>p.stage==='intake').map(p=>[p.client_id,p]));
       const rows=eligible.filter(c=>!advanced.has(c.id));
       const signupRows=eligible.filter(c=>signup.has(c.id));
       const count=state.route==='medicare-clients'?rows.length+signupRows.length:rows.length;
@@ -245,13 +246,13 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         });
       }
       if(host) {
-        host.innerHTML=rows.length?'<div class="client-birthday-list">'+rows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
+        host.innerHTML=rows.length?'<div class="client-birthday-list">'+rows.map(c=>{const outcome=intakeProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
         host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepOpenClient;
           if(!id)return;
           // Reuse Athena's existing authorized annual-review handoff.
           try {
-            sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:'aep-stage-one',clientId:id,cycleYear:cycle}));
+            sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:'aep-stage-one',clientId:id,cycleYear:cycle,reviewId:intakeProgress.get(id)?.athena_review_id||null}));
           } catch(error) {
             alert('Could not open this annual Medicare review. Please reopen Arctos and try again.');
             return;
