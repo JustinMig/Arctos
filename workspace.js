@@ -2465,6 +2465,16 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   window.addEventListener('mig:client-review-changed',refreshAepCurrentPage);
   document.addEventListener('visibilitychange',aepRefreshOnVisible);
   document.addEventListener('visibilitychange',refreshReviewCycle);
+  // Refresh anywhere in the Medicare workspace returns to its client dashboard.
+  // Ordinary hash navigation and direct links still use changeRoute as before.
+  const navigationType = window.performance?.getEntriesByType?.('navigation')?.[0]?.type;
+  const isBrowserReload = navigationType === 'reload' ||
+    (!navigationType && window.performance?.navigation?.type === 1);
+  const initialRoute = location.hash.replace(/^#\/?/, '');
+  if (isBrowserReload && ['athena-medicare','medicare-new-intake','medicare-annual-review','medicare-saved-reviews','medicare-intake','medicare-reviews','aep-review-clients','aep-review-non-clients','medicare-reviews-completed','medicare-no-review-needed','medicare-clients-other'].includes(initialRoute)) {
+    history.replaceState(null, '', '#/medicare-clients');
+    try { sessionStorage.removeItem('arctos:athena-review-client'); } catch {}
+  }
   changeRoute();
   return { destroy() {
     state.destroyed = true;
