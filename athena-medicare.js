@@ -905,7 +905,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     if(!canLeave())return;
     mode='list';reset();
     const request=++epoch;
-    host.innerHTML='<div class="at-app">'+hero('Your saved Athena reviews and new intakes, ready when you need them.')+
+    host.innerHTML='<div class="at-app">'+hero('Your unfinished Medicare reviews and new intakes, ready to continue.')+
       '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Medicare Clients</button><button class="at-btn at-btn-primary" type="button" data-at-new="new_intake">+ New intake</button></div>'+
       '<div class="at-saved-head"><div><h3>Saved Medicare Reviews</h3><p>Open to continue editing, or delete only the saved Athena record.</p></div>'+
       '<label class="at-field at-filter"><span>Search</span><input type="search" data-at-list-search placeholder="Name or status" autocomplete="off"></label></div>'+
@@ -914,7 +914,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       const list=[],size=250;
       for(let offset=0;;offset+=size){
         const {data,error}=await supabase.from(TABLE).select('id,client_id,full_name,review_kind,workflow_status,updated_at,next_contact_date')
-          .order('updated_at',{ascending:false}).order('id').range(offset,offset+size-1);
+          .neq('workflow_status','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+size-1);
         if(error)throw error;
         if(request!==epoch||!active())return;
         list.push(...(data||[]));
@@ -929,8 +929,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
   function renderList(){
     const box=host?.querySelector('[data-at-saved-list]');if(!box)return;
     const search=String(host.querySelector('[data-at-list-search]')?.value||'').toLowerCase();
-    const matches=(box._records||[]).filter(r=>(r.full_name+' '+r.review_kind+' '+r.workflow_status).toLowerCase().includes(search));
-    box.innerHTML=matches.length?matches.map(savedListCard).join(''):'<p class="at-empty">No matching saved Athena reviews yet.</p>';
+    const matches=(box._records||[]).filter(r=>r.workflow_status!=='completed'&&(r.full_name+' '+r.review_kind+' '+r.workflow_status).toLowerCase().includes(search));
+    box.innerHTML=matches.length?matches.map(savedListCard).join(''):'<p class="at-empty">No matching unfinished Medicare reviews.</p>';
   }
   async function openSaved(id,stageContext=null){
     if(!canLeave())return;
