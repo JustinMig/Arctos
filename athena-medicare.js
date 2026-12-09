@@ -892,7 +892,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     const request=++epoch;
     host.innerHTML='<div class="at-app">'+hero('Your saved Athena reviews and new intakes, ready when you need them.')+
       '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Medicare Clients</button><button class="at-btn at-btn-primary" type="button" data-at-new="new_intake">+ New intake</button></div>'+
-      '<div class="at-saved-head"><div><h3>Saved Athena records</h3><p>Open to continue editing, or delete only the saved Athena record.</p></div>'+
+      '<div class="at-saved-head"><div><h3>Saved Medicare Reviews</h3><p>Open to continue editing, or delete only the saved Athena record.</p></div>'+
       '<label class="at-field at-filter"><span>Search</span><input type="search" data-at-list-search placeholder="Name or status" autocomplete="off"></label></div>'+
       '<p class="at-list-status" data-at-status role="status">Loading saved reviews…</p><div data-at-saved-list class="at-saved-list"></div></div>';
     try{
@@ -1167,6 +1167,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
       }else void openHandoffClient(node,handoff,stageContext);
     }
+    else if(entryKind==='saved_reviews')void savedList();
     else if(entryKind==='new_intake'||entryKind==='annual_review')newReview(entryKind);
     // Otherwise remain on the Athena recovery landing page.
   }
