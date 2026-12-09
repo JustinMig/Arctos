@@ -36,20 +36,12 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   let athenaFeature = null, athenaModule = null;
   async function athenaMedicare() {
-    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=sunfire-review-1')
+    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=remove-compare-1')
       .then(({ createAthenaMedicareFeature }) => {
         athenaFeature = createAthenaMedicareFeature({openClientAppointment:openAthenaAppointment});
         return athenaFeature;
       }).catch(error => { athenaModule = null; throw error; });
     return athenaModule;
-  }
-  let maPlansFeature = null, maPlansModule = null;
-  async function maPlans() {
-    if (!maPlansModule) maPlansModule = import('./ma-plans-ui.js?v=ma-plans-6').then(({ createMAPlansFeature }) => {
-      maPlansFeature = createMAPlansFeature({ dialogs });
-      return maPlansFeature;
-    }).catch(error => { maPlansModule = null; throw error; });
-    return maPlansModule;
   }
   async function campaigns() {
     if (!repository.campaigns) throw new Error('Campaign storage is not connected.');
@@ -488,7 +480,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       '<section class="wq-campaign-panel" id="work-campaign-panel" hidden><header class="wq-campaign-back"><h3>Campaigns</h3><button type="button" class="btn secondary" data-work-back>← Back to Work Queue</button></header>'+
       '<div id="work-campaign-host"></div></section>';
     if (route === 'campaigns') return '<div id="campaigns-host"><p class="subtle">Loading campaigns…</p></div>';
-    if (route === 'ma-plans') return '<div id="ma-plans-host"><p class="subtle">Loading 2027 Mississippi MA plans…</p></div>';
     if (route === 'athena-medicare') return '<div id="athena-medicare-host"><p class="subtle">Opening Athena\'s Medicare…</p></div>';
     if (route === 'clients') return clientSearchMarkup(state.search, agents);
     if (route === 'appointments') return '<div id="calendar-host"></div>';
@@ -500,7 +491,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   function render(route) {
     workFeature?.unmount();
     campaignFeature?.unmount();
-    maPlansFeature?.unmount();
     athenaFeature?.unmount();
     state.route = route;
     root.innerHTML = shell(['aep-review-clients','aep-review-non-clients','medicare-reviews-completed','medicare-no-review-needed'].includes(route) ? 'medicare-clients' : route, connected, pageBody(route));
@@ -566,10 +556,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       }).catch(error => {
         if (host.isConnected) host.innerHTML = empty("Athena's Medicare unavailable", error.message);
       });
-    }
-    if (route === 'ma-plans') {
-      const host = root.querySelector('#ma-plans-host');
-      maPlans().then(feature => { if (host.isConnected && !state.destroyed) feature.mount(host); }).catch(error => { if (host.isConnected) host.innerHTML = empty('MA Plans unavailable', error.message); });
     }
     if (route === 'dashboard') {
       const details = root.querySelector('[data-daily-calendar]');
@@ -2343,7 +2329,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     const removedSection = ['medicare', 'life', 'retirement', 'documents'].includes(requested);
     // Retired Medicare Reviews bookmarks now open the Athena workspace. The
     // old database rows are retained; no data is migrated or deleted here.
-    const next = requested === 'medicare-clients-other' ? 'medicare-clients' : ['medicare-intake','medicare-reviews'].includes(requested) ? 'athena-medicare' :
+    const next = requested === 'ma-plans' ? 'athena-medicare' : requested === 'medicare-clients-other' ? 'medicare-clients' : ['medicare-intake','medicare-reviews'].includes(requested) ? 'athena-medicare' :
       (['aep-review-clients','aep-review-non-clients','medicare-reviews-completed','medicare-no-review-needed'].includes(requested) || NAV.some(([id]) => id === requested)) ? requested : (isLegacyClient || removedSection ? 'clients' : 'dashboard');
     if (state.route === 'athena-medicare' && next !== 'athena-medicare' && athenaFeature && !athenaFeature.canLeave()) {
       history.replaceState(null, '', '#/athena-medicare');
@@ -2452,7 +2438,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     state.destroyed = true;
     workFeature?.destroy();
     campaignFeature?.destroy();
-    maPlansFeature?.destroy();
     athenaFeature?.destroy();
     dialogs.destroy();
     window.removeEventListener('mig:communications-appointment',callReviewAppointment);
