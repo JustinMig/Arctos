@@ -165,13 +165,15 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const info = connected ? '' : note(pending);
 
   function pageBody(route) {
-    if (route === 'aep-review-clients') {
+    if (route === 'aep-review-clients' || route === 'aep-review-non-clients') {
+      const nonClients = route === 'aep-review-non-clients';
+      const heading = nonClients ? 'AEP Review Non-clients' : 'AEP Review Clients';
       const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p style="margin:0 0 4px;color:#243c4d;font-weight:600">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><p style="margin-bottom:0;color:#243c4d;font-weight:600">No clients assigned yet.</p></section>';
-      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">AEP Review Clients</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:stretch">'+stage(1,'Client Intake / Update','data-aep-intake-count')+stage(2,'Client Sign Up','data-aep-signup-count')+'</div>';
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">'+esc(heading)+'</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:stretch">'+stage(1,'Client Intake / Update',nonClients?'data-aep-non-client-intake-count':'data-aep-intake-count')+stage(2,'Client Sign Up',nonClients?'data-aep-non-client-signup-count':'data-aep-signup-count')+'</div>';
     }
     if (route === 'medicare-clients') {
       const year = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric'}).format(new Date());
-      const reviewCard = (title, type, countAttribute) => (countAttribute==='data-aep-review-client-count'?'<a href="#/aep-review-clients" aria-label="Open AEP Review Clients"':'<div')+' class="client-summary-card '+type+'" style="box-sizing:border-box;width:100%;height:86px;min-height:86px;grid-template-columns:minmax(0,1fr);grid-template-rows:20px 32px 14px;justify-items:center;align-content:center;text-align:center;row-gap:3px;padding:5px 6px;text-decoration:none"><strong '+countAttribute+' style="font-size:1.2rem;line-height:1;align-self:center" aria-label="0 clients">0</strong><strong style="font-size:.94rem;line-height:1.05;align-self:center;white-space:normal;overflow-wrap:anywhere">'+esc(title.slice(0,title.lastIndexOf(' ')))+'<br>'+esc(title.slice(title.lastIndexOf(' ')+1))+'</strong><span class="client-summary-label" style="font-size:.8rem;align-self:center">'+esc(year)+'</span>'+(countAttribute==='data-aep-review-client-count'?'</a>':'</div>');
+      const reviewCard = (title, type, countAttribute) => (countAttribute==='data-aep-review-client-count'?'<a href="#/aep-review-clients" aria-label="Open AEP Review Clients"':countAttribute==='data-aep-review-non-client-count'?'<a href="#/aep-review-non-clients" aria-label="Open AEP Review Non-clients"':'<div')+' class="client-summary-card '+type+'" style="box-sizing:border-box;width:100%;height:86px;min-height:86px;grid-template-columns:minmax(0,1fr);grid-template-rows:20px 32px 14px;justify-items:center;align-content:center;text-align:center;row-gap:3px;padding:5px 6px;text-decoration:none"><strong '+countAttribute+' style="font-size:1.2rem;line-height:1;align-self:center" aria-label="0 clients">0</strong><strong style="font-size:.94rem;line-height:1.05;align-self:center;white-space:normal;overflow-wrap:anywhere">'+esc(title.slice(0,title.lastIndexOf(' ')))+'<br>'+esc(title.slice(title.lastIndexOf(' ')+1))+'</strong><span class="client-summary-label" style="font-size:.8rem;align-self:center">'+esc(year)+'</span>'+(['data-aep-review-client-count','data-aep-review-non-client-count'].includes(countAttribute)?'</a>':'</div>');
       return '<div class="client-summary-grid" style="width:100%;max-width:492px;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px;align-items:stretch">'+reviewCard('AEP Review Clients','is-medicare','data-aep-review-client-count')+reviewCard('AEP Review Non-clients','is-total','data-aep-review-non-client-count')+reviewCard('Medicare Clients Other','is-life','data-medicare-other-client-count')+reviewCard('Medicare Reviews Completed','is-total','data-medicare-reviews-completed-count')+'</div>';
     }
     if (route === 'personal-account-logins') return '<section class="panel-card dark-card"><p class="muted" role="status">Opening Personal Account Logins…</p></section>';
@@ -196,7 +198,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     maPlansFeature?.unmount();
     athenaFeature?.unmount();
     state.route = route;
-    root.innerHTML = shell(route === 'aep-review-clients' ? 'medicare-clients' : route, connected, pageBody(route));
+    root.innerHTML = shell(['aep-review-clients','aep-review-non-clients'].includes(route) ? 'medicare-clients' : route, connected, pageBody(route));
     root.querySelectorAll('[data-tool]').forEach(button => button.onclick = () => openTool(button.dataset.tool));
     root.querySelectorAll('[data-add-client]').forEach(button => button.onclick = () => openClient());
     root.querySelectorAll('[data-new-appointment]').forEach(button => button.onclick = () => openAppointment());
@@ -2001,7 +2003,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     // Retired Medicare Reviews bookmarks now open the Athena workspace. The
     // old database rows are retained; no data is migrated or deleted here.
     const next = ['medicare-intake','medicare-reviews'].includes(requested) ? 'athena-medicare' :
-      (requested === 'aep-review-clients' || NAV.some(([id]) => id === requested)) ? requested : (isLegacyClient || removedSection ? 'clients' : 'dashboard');
+      (['aep-review-clients','aep-review-non-clients'].includes(requested) || NAV.some(([id]) => id === requested)) ? requested : (isLegacyClient || removedSection ? 'clients' : 'dashboard');
     if (state.route === 'athena-medicare' && next !== 'athena-medicare' && athenaFeature && !athenaFeature.canLeave()) {
       history.replaceState(null, '', '#/athena-medicare');
       return;
