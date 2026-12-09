@@ -182,8 +182,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const aepSortMode=queue=>{try{return localStorage.getItem(aepSortKey(queue))==='county'?'county':'name';}catch{return 'name';}};
   const aepCounty=c=>String(c.county||'').trim().replace(/\s+county$/i,'');
   const aepCollator=new Intl.Collator('en-US',{sensitivity:'base',numeric:true});
-  const aepSortRows=(list,queue)=>[...list].sort((a,b)=>{
-    if(aepSortMode(queue)==='county'){
+  const aepSortRows=(list,queue,mode=aepSortMode(queue))=>[...list].sort((a,b)=>{
+    if(mode==='county'){
       const ac=aepCounty(a),bc=aepCounty(b);
       if(!ac!==!bc)return ac? -1:1;
       const order=aepCollator.compare(ac,bc);if(order)return order;
@@ -192,9 +192,49 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   });
   const aepSortControl=queue=>'<label style="display:flex;align-items:center;gap:8px;margin:10px 0;font-size:.85rem;color:#243c4d">Sort by <select data-aep-stage-one-sort style="max-width:100%;padding:6px;color:#243c4d;background:#fff;border:1px solid #cbdde8;border-radius:6px"><option value="name"'+(aepSortMode(queue)==='name'?' selected':'')+'>Name (A–Z)</option><option value="county"'+(aepSortMode(queue)==='county'?' selected':'')+'>County (A–Z)</option></select></label>';
   const aepCountyLabel=c=>'<small style="display:block;color:#536b7c;font-size:.78rem;font-weight:600">'+esc(aepCounty(c)||'County not recorded')+'</small>';
-  const aepBindSort=(host,queue,refresh)=>{const select=host.querySelector('[data-aep-stage-one-sort]');if(select)select.onchange=()=>{try{localStorage.setItem(aepSortKey(queue),select.value);}catch{}void refresh();};};
+  // Sorting changes only the order of rows already on screen. Preserve their
+  // buttons/listeners and avoid downloading the whole client book again.
+  const aepBindSort=(host,queue,rows)=>{
+    const select=host.querySelector('[data-aep-stage-one-sort]');
+    const list=host.querySelector('.client-birthday-list');
+    if(!select)return;
+    const nodes=new Map(Array.from(list?.children||[],node=>[node.dataset.aepRowId,node]));
+    select.onchange=()=>{
+      try{localStorage.setItem(aepSortKey(queue),select.value);}catch{}
+      if(list)list.append(...aepSortRows(rows,queue,select.value).map(row=>nodes.get(String(row.id))).filter(Boolean));
+    };
+  };
+  async function loadAepQueueData(cycle,current){
+    const size=250;
+    const pages=async build=>{
+      const rows=[];
+      for(let offset=0;;offset+=size){
+        const {data,error}=await build(offset);
+        if(error)throw error;
+        if(!current())return [];
+        rows.push(...(data||[]));
+        if((data||[]).length<size)return rows;
+      }
+    };
+    const clients=pages(offset=>{
+      let q=supabase.from('clients').select('id,first_name,last_name,date_of_birth,products,status,needs_aep_medicare_review,county')
+        .order('last_name').order('first_name').order('id').range(offset,offset+size-1);
+      if(!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())){
+        if(!repository.user?.id)throw new Error('Client access could not be verified.');
+        q=q.eq('assigned_agent_id',repository.user.id);
+      }
+      return q;
+    });
+    const progress=pages(offset=>supabase.from('aep_client_cycle_progress')
+      .select('client_id,stage,athena_review_id,contact_outcome').eq('cycle_year',cycle)
+      .order('client_id').range(offset,offset+size-1));
+    // Both dashboard queues consume this same refresh snapshot. No completed
+    // snapshot is retained, so saves and external refreshes still read live data.
+    return Promise.all([clients,progress,loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+  };
+
 let aepNonClientLoadToken=0;
-  async function refreshAepNonClients(){
+  async function refreshAepNonClients(sharedRead=null,sharedCycle=null){
     if(state.destroyed||!connected||!['medicare-clients','aep-review-non-clients'].includes(state.route))return;
     const counter=root.querySelector('[data-aep-review-non-client-count], [data-aep-non-client-intake-count]');
     const host=root.querySelector('[data-aep-non-client-intake-list]');
@@ -209,31 +249,12 @@ let aepNonClientLoadToken=0;
     if(signupHost)signupHost.textContent='Loading clients…';
     if(signupCounter)signupCounter.textContent='—';
     try{
-      const rows=[],size=250;
-      for(let offset=0;;offset+=size){
-        let q=supabase.from('clients').select('id,first_name,last_name,date_of_birth,products,status,needs_aep_medicare_review,county').order('last_name').order('first_name').order('id').range(offset,offset+size-1);
-        if(!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())){
-          if(!repository.user?.id)throw Error('Client access could not be verified.');
-          q=q.eq('assigned_agent_id',repository.user.id);
-        }
-        const {data,error}=await q;
-        if(!current())return;
-        if(error)throw error;
-        rows.push(...(data||[]));
-        if((data||[]).length<size)break;
-      }
+      const [rows,progressRows,manualRows,direct]=await (sharedRead&&sharedCycle===cycle?sharedRead:loadAepQueueData(cycle,current));
+      if(!current())return;
       const [month,day,year]=centralDay.format(new Date()).split('/').map(Number);
       const today=new Date(year,month-1,day,12);
       const eligible=rows.filter(c=>((c,today,ageFn)=>String(c.status||'').toLowerCase()!=='deceased'&&!(Array.isArray(c.products)&&c.products.includes('medicare'))&&(c.needs_aep_medicare_review===true||(ageFn(c.date_of_birth,today)??-1)>=65))(c,today,ageFromBirthDate));
-      const progress=new Map();
-      for(let offset=0;;offset+=size){
-        const {data,error}=await supabase.from('aep_client_cycle_progress').select('client_id,stage,athena_review_id,contact_outcome').eq('cycle_year',cycle).order('client_id').range(offset,offset+size-1);
-        if(!current())return;
-        if(error)throw error;
-        for(const p of data||[])progress.set(p.client_id,p);
-        if((data||[]).length<size)break;
-      }
-      const [manualRows,direct]=await Promise.all([loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const progress=new Map(progressRows.map(row=>[row.client_id,row]));
       const manual=new Set([...direct,...manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id)]);
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshAepNonClients();return;}
@@ -246,8 +267,8 @@ let aepNonClientLoadToken=0;
       const draw=(target,list,stage)=>{
         if(!target)return;
         const sortQueue=stage==='signup'?'non_clients_stage_two':'non_clients';
-        target.innerHTML=aepSortControl(sortQueue)+(list.length?'<div class="client-birthday-list">'+aepSortRows(list,sortQueue).map(c=>{const outcome=progress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-non-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>' +aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
-        aepBindSort(target,sortQueue,refreshAepNonClients);
+        target.innerHTML=aepSortControl(sortQueue)+(list.length?'<div class="client-birthday-list">'+aepSortRows(list,sortQueue).map(c=>{const outcome=progress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row" data-aep-row-id="'+esc(c.id)+'"><button type="button" class="client-birthday-client" data-aep-non-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>' +aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
+        aepBindSort(target,sortQueue,list);
         target.querySelectorAll('[data-aep-non-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepNonClient;
           if(!id)return;
@@ -271,15 +292,17 @@ let aepNonClientLoadToken=0;
     }
   }
   async function refreshAepClients() {
-    void refreshAepNonClients();
-    if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) return;
+    if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) {
+      void refreshAepNonClients();
+      return;
+    }
     const counter = root.querySelector('[data-aep-review-client-count], [data-aep-intake-count]');
     const host = root.querySelector('[data-aep-intake-list]');
     const signupHost = root.querySelector('[data-aep-signup-list]');
     const signupCounter = root.querySelector('[data-aep-signup-count]');
     const completedCounter = root.querySelector('[data-medicare-reviews-completed-count]');
     const excludedCounter=root.querySelector('[data-no-review-needed-count]');
-    if (!counter) return;
+    if (!counter) { void refreshAepNonClients(); return; }
     const token = ++aepClientLoadToken;
     const cycle = aepClientCycleYear();
     const current = () => !state.destroyed && counter.isConnected && token === aepClientLoadToken;
@@ -290,36 +313,10 @@ let aepNonClientLoadToken=0;
     if(excludedCounter)excludedCounter.textContent='—';
     if (signupHost) signupHost.textContent = 'Loading clients…';
     if (signupCounter) {signupCounter.textContent='—';signupCounter.setAttribute('aria-label','Loading client count');}
+    const sharedRead=loadAepQueueData(cycle,current);
+    void refreshAepNonClients(sharedRead,cycle);
     try {
-      const loadClients = async () => {
-        const rows = [], size = 250;
-        for (let offset=0;;offset+=size) {
-          let q=supabase.from('clients').select('id,first_name,last_name,products,status,county').order('last_name').order('first_name').order('id').range(offset,offset+size-1);
-          if (!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())) {
-            if (!repository.user?.id) throw new Error('Client access could not be verified.');
-            q=q.eq('assigned_agent_id',repository.user.id);
-          }
-          const {data,error}=await q;
-          if(error)throw error;
-          rows.push(...(data||[]));
-          if((data||[]).length<size)break;
-          if(!current())return [];
-        }
-        return rows;
-      };
-      const loadProgress = async () => {
-        const rows=[],size=250;
-        for (let offset=0;;offset+=size) {
-          const {data,error}=await supabase.from('aep_client_cycle_progress')
-            .select('client_id,stage,athena_review_id,contact_outcome').eq('cycle_year',cycle).order('client_id').range(offset,offset+size-1);
-          if(error)throw error;
-          rows.push(...(data||[]));
-          if((data||[]).length<size)break;
-          if(!current())return [];
-        }
-        return rows;
-      };
-      const [clients,progress,manualRows,direct]=await Promise.all([loadClients(),loadProgress(),loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const [clients,progress,manualRows,direct]=await sharedRead;
       const manual=new Set([...direct,...manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id)]);
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshAepClients();return;}
@@ -340,8 +337,8 @@ let aepNonClientLoadToken=0;
       counter.setAttribute('aria-label',count+' clients');
       if(signupCounter){signupCounter.textContent=signupRows.length.toLocaleString('en-US');signupCounter.setAttribute('aria-label',signupRows.length+' clients');}
       if(signupHost){
-        signupHost.innerHTML=aepSortControl('clients_stage_two')+(signupRows.length?'<div class="client-birthday-list">'+aepSortRows(signupRows,'clients_stage_two').map(c=>{const outcome=signupProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-signup-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>'+aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
-        aepBindSort(signupHost,'clients_stage_two',refreshAepClients);
+        signupHost.innerHTML=aepSortControl('clients_stage_two')+(signupRows.length?'<div class="client-birthday-list">'+aepSortRows(signupRows,'clients_stage_two').map(c=>{const outcome=signupProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row" data-aep-row-id="'+esc(c.id)+'"><button type="button" class="client-birthday-client" data-aep-signup-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>'+aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
+        aepBindSort(signupHost,'clients_stage_two',signupRows);
         signupHost.querySelectorAll('[data-aep-signup-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepSignupClient,reviewId=signup.get(id);
           if(!reviewId){alert('The saved intake could not be found.');return;}
@@ -351,8 +348,8 @@ let aepNonClientLoadToken=0;
         });
       }
       if(host) {
-        host.innerHTML=aepSortControl('clients')+(rows.length?'<div class="client-birthday-list">'+aepSortRows(rows,'clients').map(c=>{const outcome=intakeProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>'+aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
-        aepBindSort(host,'clients',refreshAepClients);
+        host.innerHTML=aepSortControl('clients')+(rows.length?'<div class="client-birthday-list">'+aepSortRows(rows,'clients').map(c=>{const outcome=intakeProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row" data-aep-row-id="'+esc(c.id)+'"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong>'+aepCountyLabel(c)+'</span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>');
+        aepBindSort(host,'clients',rows);
         host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepOpenClient;
           if(!id)return;
