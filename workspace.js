@@ -165,12 +165,21 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const info = connected ? '' : note(pending);
 
   let aepClientLoadToken = 0;
+  // The annual AEP intake cycle starts August 1 at midnight Central time.
+  // This is deliberately independent of the legacy September review cycle.
+  function aepClientCycleYear(at = new Date()) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone:'America/Chicago', year:'numeric', month:'numeric'
+    }).formatToParts(at).map(p=>[p.type,p.value]));
+    return Number(parts.year) - (Number(parts.month)<8 ? 1 : 0);
+  }
   async function refreshAepClients() {
     if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) return;
     const counter = root.querySelector('[data-aep-review-client-count], [data-aep-intake-count]');
     const host = root.querySelector('[data-aep-intake-list]');
     if (!counter) return;
     const token = ++aepClientLoadToken;
+    const cycle = aepClientCycleYear();
     const current = () => !state.destroyed && counter.isConnected && token === aepClientLoadToken;
     counter.textContent = '—';
     counter.setAttribute('aria-label','Loading client count');
@@ -192,9 +201,23 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         }
         return rows;
       };
-      const clients=await loadClients();
+      const loadProgress = async () => {
+        const rows=[],size=250;
+        for (let offset=0;;offset+=size) {
+          const {data,error}=await supabase.from('aep_client_cycle_progress')
+            .select('client_id,stage').eq('cycle_year',cycle).order('client_id').range(offset,offset+size-1);
+          if(error)throw error;
+          rows.push(...(data||[]));
+          if((data||[]).length<size)break;
+          if(!current())return [];
+        }
+        return rows;
+      };
+      const [clients,progress]=await Promise.all([loadClients(),loadProgress()]);
       if(!current())return;
-      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare'));
+      if(cycle!==aepClientCycleYear()){void refreshAepClients();return;}
+      const advanced=new Set(progress.filter(p=>p.stage==='signup'||p.stage==='completed').map(p=>p.client_id));
+      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare')&&!advanced.has(c.id));
       counter.textContent=rows.length.toLocaleString('en-US');
       counter.setAttribute('aria-label',rows.length+' clients');
       if(host) {
