@@ -37,7 +37,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   let athenaFeature = null, athenaModule = null;
   async function athenaMedicare() {
-    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=medicare-saved-reviews-entry-1')
+    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=direct-completion-1')
       .then(({ createAthenaMedicareFeature }) => {
         athenaFeature = createAthenaMedicareFeature({openClientAppointment:openAthenaAppointment});
         return athenaFeature;
@@ -166,6 +166,16 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     }).formatToParts(at).map(p=>[p.type,p.value]));
     return Number(parts.year) - (Number(parts.month)<8 ? 1 : 0);
   }
+  async function loadDirectCompletedIds(cycle){
+    const ids=new Set(),size=250;
+    for(let offset=0;;offset+=size){
+      const {data,error}=await supabase.from('athena_medicare_reviews').select('id,client_id').eq('direct_completed_cycle_year',cycle).eq('workflow_status','completed').order('id').range(offset,offset+size-1);
+      if(error)throw error;
+      for(const row of data||[])ids.add(row.client_id);
+      if((data||[]).length<size)break;
+    }
+    return ids;
+  }
   let aepNonClientLoadToken=0;
   async function refreshAepNonClients(){
     if(state.destroyed||!connected||!['medicare-clients','aep-review-non-clients'].includes(state.route))return;
@@ -206,7 +216,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         for(const p of data||[])progress.set(p.client_id,p);
         if((data||[]).length<size)break;
       }
-      const manual=new Set((await loadMedicareReviewClients(supabase)).filter(r=>Number(r.review_year)===cycle).map(r=>r.id));
+      const [manualRows,direct]=await Promise.all([loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const manual=new Set([...direct,...manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id)]);
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshAepNonClients();return;}
       const intake=eligible.filter(c=>!manual.has(c.id)&&!['signup','completed','excluded'].includes(progress.get(c.id)?.stage));
@@ -289,8 +300,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         }
         return rows;
       };
-      const [clients,progress,manualRows]=await Promise.all([loadClients(),loadProgress(),loadMedicareReviewClients(supabase)]);
-      const manual=new Set(manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id));
+      const [clients,progress,manualRows,direct]=await Promise.all([loadClients(),loadProgress(),loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const manual=new Set([...direct,...manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id)]);
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshAepClients();return;}
       const advanced=new Set([...manual,...progress.filter(p=>p.stage==='signup'||p.stage==='completed'||p.stage==='excluded').map(p=>p.client_id)]);
@@ -376,22 +387,23 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         (data||[]).forEach(p=>completed.set(p.client_id,p));
         if((data||[]).length<size)break;
       }
-      const manual=new Set((await loadMedicareReviewClients(supabase)).filter(r=>Number(r.review_year)===cycle).map(r=>r.id));
+      const [manualRows,direct]=await Promise.all([loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const manual=new Set(manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id));
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshCompletedReviewPage();return;}
-      const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&(completed.has(c.id)||manual.has(c.id)));
+      const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&(completed.has(c.id)||manual.has(c.id)||direct.has(c.id)));
       const alphabetical=new Intl.Collator('en-US',{sensitivity:'base'});
       names.sort((a,b)=>alphabetical.compare(String(a.last_name||'').trim(),String(b.last_name||'').trim())||alphabetical.compare(String(a.first_name||'').trim(),String(b.first_name||'').trim())||String(a.id).localeCompare(String(b.id)));
       host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0;max-width:720px">'+names.map((c,i)=>'<li style="display:flex;align-items:center;gap:12px;margin:0;'+(i?'border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);':'')+'"><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="flex:1;min-width:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 4px;min-height:44px;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button><button type="button" class="btn secondary" data-aep-undo-completed="'+esc(c.id)+'" style="flex-shrink:0">Remove</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
       host.querySelectorAll('[data-aep-completed-client]').forEach(button=>button.onclick=()=>{if(button.dataset.aepCompletedClient)openClient(button.dataset.aepCompletedClient);});
       host.querySelectorAll('[data-aep-undo-completed]').forEach(button=>button.onclick=async()=>{
         const id=button.dataset.aepUndoCompleted,p=completed.get(id);
-        if(!current()||(!p&&!manual.has(id)))return;
+        if(!current()||(!p&&!manual.has(id)&&!direct.has(id)))return;
         const client=names.find(c=>c.id===id);
         const name=[client?.first_name,client?.last_name].filter(Boolean).join(' ')||'this client';
         if(p&&(!p.athena_review_id||!p.updated_at)){alert('The original saved review could not be found. No information has been removed.');return;}
         if(cycle!==aepClientCycleYear()){void refreshCompletedReviewPage();return;}
-        if(!confirm('Remove '+name+' from Medicare Reviews Completed? '+(p?'Their saved Athena review will return to Stage Two. ':'')+(manual.has(id)?'Their manual completion checkbox will be cleared. ':'')+'Their client record and saved review information will be kept.'))return;
+        if(!confirm('Remove '+name+' from Medicare Reviews Completed? '+(p?'Their saved Athena review will return to Stage Two. ':'')+(manual.has(id)?'Their manual completion checkbox will be cleared. ':'')+(direct.has(id)?'Their directly completed review will be returned to follow-up in Saved Medicare Reviews. ':'')+'Their client record and saved review information will be kept.'))return;
         button.disabled=true;
         try{
           if(manual.has(id)){
@@ -401,6 +413,10 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
           if(p){
             const {data,error}=await supabase.rpc('aep_reopen_completed_review',{p_client_id:id,p_cycle_year:cycle,p_athena_review_id:p.athena_review_id,p_expected_updated_at:p.updated_at});
             if(error||data!==true)throw error||Error('The review could not be reopened.');
+          }
+          if(direct.has(id)){
+            const {data,error}=await supabase.rpc('clear_direct_medicare_review_completion',{p_client_id:id,p_cycle_year:cycle});
+            if(error||data!==true)throw error||Error('The direct completion could not be cleared.');
           }
           if(current())await refreshCompletedReviewPage();
         }catch(error){
@@ -445,7 +461,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       }
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshExcludedReviewPage();return;}
-      const manual=new Set((await loadMedicareReviewClients(supabase)).filter(r=>Number(r.review_year)===cycle).map(r=>r.id));
+      const [manualRows,direct]=await Promise.all([loadMedicareReviewClients(supabase),loadDirectCompletedIds(cycle)]);
+      const manual=new Set([...direct,...manualRows.filter(r=>Number(r.review_year)===cycle).map(r=>r.id)]);
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshExcludedReviewPage();return;}
       const alphabetical=new Intl.Collator('en-US',{sensitivity:'base'});
