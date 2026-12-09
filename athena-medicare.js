@@ -896,12 +896,17 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       '<label class="at-field at-filter"><span>Search</span><input type="search" data-at-list-search placeholder="Name or status" autocomplete="off"></label></div>'+
       '<p class="at-list-status" data-at-status role="status">Loading saved reviews…</p><div data-at-saved-list class="at-saved-list"></div></div>';
     try{
-      const {data,error}=await supabase.from(TABLE).select('id,client_id,full_name,review_kind,workflow_status,updated_at,next_contact_date')
-        .order('updated_at',{ascending:false}).limit(250);
-      if(error)throw error;
-      if(request!==epoch||!active())return;
+      const list=[],size=250;
+      for(let offset=0;;offset+=size){
+        const {data,error}=await supabase.from(TABLE).select('id,client_id,full_name,review_kind,workflow_status,updated_at,next_contact_date')
+          .order('updated_at',{ascending:false}).order('id').range(offset,offset+size-1);
+        if(error)throw error;
+        if(request!==epoch||!active())return;
+        list.push(...(data||[]));
+        if((data||[]).length<size)break;
+      }
       const box=host.querySelector('[data-at-saved-list]');
-      const list=data||[];box._records=list;
+      box._records=list;
       renderList();
       say(list.length+' saved review'+(list.length===1?'':'s')+'.');
     }catch(error){if(request===epoch)say('Could not load saved reviews: '+error.message,true);}
