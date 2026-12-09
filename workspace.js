@@ -524,7 +524,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       bindSearch();
       bindDeceasedArchive();
       bindBirthdayArchive();
-      refreshMedicareAgeList = bindMedicareAgeList();
+      // The Medicare status and age 65+ panel is retired; preserve the optional refresh hook.
+      refreshMedicareAgeList = undefined;
       refreshTurning65 = bindTurning65(root, supabase, openClient);
       bindMedicareReviewArchive();
       // Start client enhancements while the user is searching, before they open the editor.
