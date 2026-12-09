@@ -1,10 +1,10 @@
-// Review seasons run September 1–August 31 in the agency's time zone.
+// Review seasons run August 1–July 31 in the agency's time zone.
 // A January calendar-year change must not clear the current review season.
 export function medicareReviewYear(at = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Chicago', year: 'numeric', month: '2-digit'
   }).formatToParts(at).map(part => [part.type, part.value]));
-  return Number(parts.year) - (Number(parts.month) < 9 ? 1 : 0);
+  return Number(parts.year) - (Number(parts.month) < 8 ? 1 : 0);
 }
 
 export async function loadMedicareReviewClients(database) {
