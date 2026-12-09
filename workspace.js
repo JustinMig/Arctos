@@ -165,7 +165,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const info = connected ? '' : note(pending);
 
   function pageBody(route) {
-    if (route === 'medicare-clients') return '<section class="panel-card dark-card"><h2>AEP Review Clients</h2></section>';
+    if (route === 'medicare-clients') return '<div class="client-summary-grid" style="grid-template-columns:minmax(0,160px)"><div class="client-summary-card is-medicare"><span class="client-summary-icon" aria-hidden="true">✓</span><strong>'+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric'}).format(new Date())+'</strong><span class="client-summary-label">AEP Review Clients</span></div></div>';
     if (route === 'personal-account-logins') return '<section class="panel-card dark-card"><p class="muted" role="status">Opening Personal Account Logins…</p></section>';
     if (route === 'life-quoter') return '<section class="panel-card dark-card"><h2>Rest Assured Quoter</h2><a class="btn secondary" href="https://raquoter.netlify.app/" target="_blank" rel="noopener noreferrer">Open Life Insurance Quoter ↗</a></section>';
     if (route === 'dashboard') return '<div id="daily-summary-host"></div><details class="daily-calendar" data-daily-calendar><summary><span class="daily-calendar-label">Monthly Calendar <small>Open the full appointment calendar when you need it</small></span><span class="daily-calendar-toggle-label">Show calendar ↓</span></summary><div id="calendar-host"></div></details><p class="daily-dashboard-error" data-daily-error hidden role="status"></p>';
