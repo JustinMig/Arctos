@@ -1,6 +1,6 @@
 /** Pure helpers and an explicit disconnected boundary. No legacy CRM requests or local persistence. */
 export const NAV = Object.freeze([
-  ['dashboard', 'Dashboard'], ['clients', 'Clients'], ['work', 'Work'], ['ma-plans', 'MA Plans'], ['campaigns', 'Campaigns'], ['communications', 'Communications'], ['carriers', 'Carriers'],
+  ['dashboard', 'Dashboard'], ['clients', 'Clients'], ['work', 'Work'], ['ma-plans', 'MA Plans'], ['campaigns', 'Campaigns'], ['communications', 'Communications'], ['carriers', 'Carriers'], ['personal-account-logins', 'Personal Account Logins'],
   ['agents', 'Agents & Admin'], ['athena-medicare', "Athena's Medicare"], ['settings', 'Settings'], ['life-quoter', 'Life Insurance Quoter']
 ]);
 export const CLIENT_TABS = Object.freeze([

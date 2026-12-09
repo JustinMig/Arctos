@@ -165,6 +165,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const info = connected ? '' : note(pending);
 
   function pageBody(route) {
+    if (route === 'personal-account-logins') return '<section class="panel-card dark-card"><p class="muted" role="status">Opening Personal Account Logins…</p></section>';
     if (route === 'life-quoter') return '<section class="panel-card dark-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2>Rest Assured Quoter</h2><a class="btn secondary" href="https://raquoter.netlify.app/" target="_blank" rel="noopener noreferrer">Open in separate tab ↗</a></div><p class="muted">Sign in with your Rest Assured subscription. If the embedded app or sign-in does not work, use Open in separate tab. Client information is not automatically shared with the quoter.</p><iframe title="Rest Assured Life Insurance Quoter" src="https://raquoter.netlify.app/" referrerpolicy="no-referrer" style="display:block;width:100%;height:75vh;min-height:480px;border:0;border-radius:8px;background:#fff"></iframe></section>';
     if (route === 'dashboard') return '<div id="daily-summary-host"></div><details class="daily-calendar" data-daily-calendar><summary><span class="daily-calendar-label">Monthly Calendar <small>Open the full appointment calendar when you need it</small></span><span class="daily-calendar-toggle-label">Show calendar ↓</span></summary><div id="calendar-host"></div></details><p class="daily-dashboard-error" data-daily-error hidden role="status"></p>';
     if (route === 'work') return '<div id="work-queue-host"><p class="subtle">Opening Work Queue…</p></div>'+
@@ -257,6 +258,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       drawDailyDashboard();
     }
     if (root.querySelector('#calendar-host')) drawCalendar();
+    window.dispatchEvent(new CustomEvent('arctos:route-rendered', { detail: { route } }));
   }
 
   async function showWorkCampaign(campaignId=null) {

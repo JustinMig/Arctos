@@ -7,6 +7,7 @@ import { installAdminUsers } from './admin-users.js?v=optimization-2';
 import { installPullToRefresh } from './pull-to-refresh.js';
 import { installAppointmentSingleAgent } from './appointment-ui.js?v=optimization-2';
 import { installCarrierVault } from './carriers-ui.js';
+import { installPersonalAccountLogins } from './personal-account-logins-ui.js';
 import { installMayerJustinCalendar } from './calendar-sync.js?v=appointment-actions-1';
 import { installClientAgeFilter } from './client-age-filter.js';
 import { installClientDelete } from './client-delete.js';
@@ -89,6 +90,7 @@ export async function startWorkspace() {
   installAppointmentSingleAgent(root, mhRepository);
   installAdminUsers(root, mhRepository);
   installCarrierVault(root);
+  installPersonalAccountLogins(root, { userId: mhRepository.user.id });
   applyCurrentUserToClientSearch();
 
   let communicationsPromise = null;

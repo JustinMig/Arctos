@@ -1,0 +1,56 @@
+.personal-logins-vault{display:grid;gap:18px;color:#edf4f8}
+.personal-login-add-panel,.personal-login-saved-panel{border:1px solid #294355;border-radius:14px;background:#102331;padding:16px}
+.personal-login-saved-panel{background:#0d1b27}
+.personal-login-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px}
+.personal-login-heading h2{margin:0 0 5px;font-size:1.125rem;color:#edf4f8}
+.personal-login-heading p,.personal-login-heading>small{margin:0;color:#b7cbd8;font-size:.875rem;line-height:1.5}
+.personal-login-heading>small{white-space:nowrap}
+.personal-login-add-form,.personal-login-edit-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.personal-login-add-form label,.personal-login-edit-body label{display:grid;gap:6px;min-width:0;font-size:.875rem;font-weight:750;color:#dbe7ee}
+.personal-login-add-form label small,.personal-login-edit-body label small{font-weight:400;font-size:inherit}
+.personal-login-add-form input,.personal-login-add-form textarea,.personal-login-select-row select,.personal-login-edit-form input,.personal-login-edit-form textarea{width:100%;min-width:0;min-height:44px;border:1px solid #496276;border-radius:9px;background:#071722;color:#f0f5f9;padding:9px 11px;font-size:1rem}
+.personal-login-add-form input::placeholder,.personal-login-add-form textarea::placeholder{color:#a2b5c3;opacity:1}
+.personal-login-add-form textarea,.personal-login-edit-form textarea{min-height:86px;line-height:1.5}
+.personal-login-field-actions{display:flex;gap:6px;min-width:0}
+.personal-login-field-actions input{flex:1;min-width:0}
+.personal-login-field-actions .btn{flex:none;padding-inline:10px;font-size:.875rem;min-height:44px}
+.personal-login-wide{grid-column:1/-1}
+.personal-login-add-actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.personal-login-add-actions>.btn{flex:none;min-width:130px;min-height:44px;font-size:.875rem}
+.personal-login-message{min-height:1.4em;font-size:.875rem;line-height:1.5;color:#b7cbd8;overflow-wrap:anywhere}
+.personal-login-message.error{color:#ffb4b4}
+.personal-login-select-row{display:grid;grid-template-columns:minmax(0,480px) auto;justify-content:start;gap:8px;margin-bottom:10px}
+.personal-login-select-row>.btn{min-height:44px;font-size:.875rem}
+.personal-login-edit-dialog{color-scheme:light;width:min(720px,calc(100vw - 24px));max-width:720px;max-height:92dvh;border:1px solid #cad5df;border-radius:16px;padding:0;background:#f8fafb;color:#172033;box-shadow:0 24px 70px rgba(15,23,42,.32);overflow:hidden}
+.personal-login-edit-dialog::backdrop{background:rgba(7,19,28,.65)}
+.personal-login-edit-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:92dvh}
+.personal-login-edit-form header,.personal-login-edit-form footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#fff}
+.personal-login-edit-form header{border-bottom:1px solid #d8e1e8}
+.personal-login-edit-form footer{border-top:1px solid #d8e1e8;flex-wrap:wrap}
+.personal-login-edit-form header h2{margin:0;font-size:1.25rem;overflow-wrap:anywhere}
+.personal-login-edit-form header p{margin:4px 0 0;color:#64748b;font-size:.875rem}
+.personal-login-close{width:40px;height:40px;flex:none;border:1px solid #c4d1dc;border-radius:50%;background:#fff;color:#405568;font-size:1.5rem}
+.personal-login-edit-body{padding:16px;overflow:auto;overscroll-behavior:contain}
+.personal-login-edit-body label{color:#405568}
+.personal-login-edit-form input,.personal-login-edit-form textarea{background:#fff;color:#172033;border-color:#9eb2c1}
+.personal-login-edit-form .personal-login-message{color:#526a7c}
+.personal-login-edit-form .personal-login-message.error{color:#9d3434}
+.personal-login-edit-form .btn{min-height:44px;font-size:.875rem}
+.personal-login-edit-form .btn.primary{background:#246857;border-color:#246857;color:#fff}
+.personal-login-edit-form .btn.secondary{background:#eef3f6;border-color:#c4d1dc;color:#405568}
+.personal-login-dialog-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.personal-login-dialog-actions .disabled{pointer-events:none;opacity:.55}
+@media(max-width:720px){
+  .personal-login-add-form,.personal-login-edit-body{grid-template-columns:minmax(0,1fr)}
+  .personal-login-heading{align-items:flex-start;flex-direction:column;gap:7px}
+  .personal-login-add-panel,.personal-login-saved-panel{padding:14px}
+  .personal-login-edit-form footer{align-items:stretch;flex-direction:column-reverse}
+  .personal-login-dialog-actions{display:grid;grid-template-columns:1fr 1fr;margin-left:0}
+  .personal-login-edit-form footer>[data-delete]{width:100%}
+}
+@media(max-width:460px){
+  .personal-login-add-actions{align-items:stretch;flex-direction:column}
+  .personal-login-select-row{grid-template-columns:minmax(0,1fr)}
+  .personal-login-dialog-actions{grid-template-columns:minmax(0,1fr)}
+  .personal-login-field-actions .btn{padding-inline:8px}
+}
