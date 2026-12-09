@@ -182,7 +182,7 @@ function shortFileName(name) { return String(name).replace(/[^a-zA-Z0-9._-]/g,'-
 export function createAthenaMedicareFeature({openClientAppointment}={}) {
   let host=null, mode='home', record=null, linkedClient=null, files=[],queued=[],busy=false,dirty=false;
   let aepIntake=null;
-  const contactOutcomes=['Left Voicemail','Left Text Message','Phone Number Not Active','Requires In-Person Meeting','No Answer',"Doesn't Want Help"];
+  const contactOutcomes=['Left Voicemail','Left Text Message','Phone Number Not Active','Requires In-Person Meeting','No Answer',"Doesn't Want Help",'Do Not Contact'];
   const validAepIntake=(context,id)=>['aep-stage-one','aep-stage-two'].includes(context?.source)&&context.clientId===id&&Number.isInteger(context.cycleYear)&&context.cycleYear>=2026&&context.cycleYear<=9999;
   let epoch=0, searchToken=0, searchTimer=0, medicareGovLoadToken=0, vaultOriginal={}, vaultLoaded=false;
   let crmLoadToken=0, recoveryTimer=0, recoveryWrites=Promise.resolve(), recoveryUserPromise=null;
