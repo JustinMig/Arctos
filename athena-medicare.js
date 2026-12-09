@@ -2,6 +2,7 @@ import { openAppleFile } from './external-file-opening.js';
 
 import { supabase } from './supabase-client.js';
 import { esc, dateISO, dateText } from './core.js';
+import { medicareReviewYear } from './medicare-review-cycle.js';
 import { loadAthenaClientSections, syncAthenaClient } from './athena-crm-sync.js?v=sunfire-review-1';
 import { saveAthenaRecoveryDraft, readAthenaRecoveryDraft, clearAthenaRecoveryDraft } from './athena-draft-store.js';
 import { openSoaForClient, viewLatestSoaForClient } from './client-soa-compliance.js';
@@ -383,7 +384,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       '<div data-at-file-list class="at-file-list"></div></div>' +
       ((stageOne||stageTwo)?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome</strong><p class="at-helper">Doesn’t Want Help and Do Not Contact move the client to No Review Needed or Do Not Contact. '+(stageOne?'Other outcomes keep the client in Stage One.':'Other outcomes keep the client in Stage Two.')+'</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div><button type="button" class="at-btn at-btn-soft" data-at-create-appointment style="display:block;width:100%;margin-top:8px">Create Appointment</button></section>':'') +
       '<div class="at-save-footer"><span data-at-status role="status" aria-live="polite">Ready to complete.</span>' +
-      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button></div>' +
+      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button>'+(!stageOne&&!stageTwo?'<button type="button" class="at-btn at-btn-primary" style="background:#247747;border-color:#247747" data-at-complete>Complete Review</button>':'')+'</div>' +
       '</form></div><aside class="at-sidebar"><div class="at-side-card"><span class="at-side-overline">WORKFLOW</span><h3>Your review checklist</h3>' +
       '<div data-at-progress><strong>0 of 9</strong><small>sections recorded or skipped</small></div>' +
       '<div class="at-progress-track"><i data-at-progress-bar></i></div>' +
@@ -715,7 +716,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     const excluded=excludesAepReview(contactOutcome);
     if(contactOutcome&&(!contactOutcomes.includes(contactOutcome)||!validAepIntake(aepIntake,linkedClient?.id)))return;
     busy=true;
-    host.querySelectorAll('[data-at-save],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=true);
+    const completionCycle=medicareReviewYear();
+    host.querySelectorAll('[data-at-save],[data-at-complete],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=true);
     say('Saving securely…');
     let savedRecord=false;
     let crmSections=[];
@@ -752,7 +754,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       if((stageOne||stageTwo)&&!validAepIntake(aepIntake,linkedClient?.id))throw Error('This review must remain linked to its original AEP client.');
       if(stageTwo&&(!record?.id||record.id!==aepIntake.reviewId))throw Error('The original Stage Two review must be reopened.');
       const status=stageOne||contactOutcome?'follow_up':stageTwo?'completed':statusOverride||host.querySelector('[name="workflow_status"]')?.value||record?.workflow_status||'draft';
-      if(stageOne||stageTwo)data.workflow_status=status;
+      const directComplete=!stageOne&&!stageTwo&&statusOverride==='completed';
+      if(stageOne||stageTwo||directComplete)data.workflow_status=status;
       const payload={client_id:linkedClient.id,full_name:name,review_kind:type,
         workflow_status:status,review_date:data.review_date||null,next_contact_date:data.followup_date||null,
         form_data:data,updated_at:new Date().toISOString()};
@@ -822,9 +825,21 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         });
         if(completeError||completed!==true)throw Error('Review saved, but the client could not move to Medicare Reviews Completed. '+(completeError?.message||'Please retry.'));
       }
+      if(directComplete){
+        if(completionCycle!==medicareReviewYear())throw Error('The Medicare review cycle changed. Save the completed review again.');
+        const {data:marked,error:markError}=await supabase.from(TABLE).update({direct_completed_cycle_year:completionCycle}).eq('id',record.id).eq('updated_at',record.updated_at).select('*').single();
+        if(markError||!marked)throw markError||Error('The completed review could not be added to the current cycle.');
+        record=marked;
+      }
       dirty=false;
       await clearRecovery().catch(error=>console.warn('Could not clear a completed recovery draft:',error));
       editedFields.clear();editedLists.clear();editedRows.clear();
+      if(directComplete){
+        window.dispatchEvent(new CustomEvent('mig:client-updated',{detail:{client_id:record.client_id,source:'athena-medicare'}}));
+        busy=false;
+        location.hash='#/medicare-reviews-completed';
+        return;
+      }
       if(stageOne||stageTwo){
         window.dispatchEvent(new CustomEvent('mig:client-updated',{detail:{client_id:record.client_id,source:'athena-medicare'}}));
         busy=false;
@@ -846,7 +861,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       say((savedRecord?'Review saved, but a secure detail or attachment needs attention: ':'Could not save: ')+(error.message||'Please retry.'),true);
     }finally{
       busy=false;
-      host?.querySelectorAll('[data-at-save],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=false);
+      host?.querySelectorAll('[data-at-save],[data-at-complete],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=false);
     }
   }
   async function loadFileList(){
