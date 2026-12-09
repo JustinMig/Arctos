@@ -1229,6 +1229,20 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       d.node.querySelector('.modal-body').innerHTML = `${info}${clientForm(connected, agents)}`;
       const form = d.node.querySelector('form');
       hydrate(form, record);
+      // A Medicare client no longer belongs in the prospective AEP review queue.
+      const medicareProduct=form.elements.namedItem('product_medicare');
+      const needsAepReview=form.elements.namedItem('needs_aep_medicare_review');
+      const aepReviewBox=needsAepReview?.closest('.client-review-checkoff');
+      if(medicareProduct&&needsAepReview&&aepReviewBox){
+        const syncAepReviewBox=()=>{
+          const isMedicare=medicareProduct.checked;
+          if(isMedicare)needsAepReview.checked=false;
+          aepReviewBox.hidden=isMedicare;
+          aepReviewBox.style.display=isMedicare?'none':'';
+        };
+        syncAepReviewBox();
+        medicareProduct.addEventListener('change',syncAepReviewBox);
+      }
       wireTabs(d.node);
       d.attachForm(form);
       installClientRecovery({ controller: d, form, getRecord: () => record, getUserId: () => repository.user?.id });
