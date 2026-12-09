@@ -182,6 +182,7 @@ function shortFileName(name) { return String(name).replace(/[^a-zA-Z0-9._-]/g,'-
 export function createAthenaMedicareFeature() {
   let host=null, mode='home', record=null, linkedClient=null, files=[],queued=[],busy=false,dirty=false;
   let aepIntake=null;
+  const contactOutcomes=['Left Voicemail','Left Text Message','Phone Number Not Active','Requires In-Person Meeting','No Answer',"Doesn't Want Help"];
   const validAepIntake=(context,id)=>['aep-stage-one','aep-stage-two'].includes(context?.source)&&context.clientId===id&&Number.isInteger(context.cycleYear)&&context.cycleYear>=2026&&context.cycleYear<=9999;
   let epoch=0, searchToken=0, searchTimer=0, medicareGovLoadToken=0, vaultOriginal={}, vaultLoaded=false;
   let crmLoadToken=0, recoveryTimer=0, recoveryWrites=Promise.resolve(), recoveryUserPromise=null;
@@ -399,6 +400,7 @@ export function createAthenaMedicareFeature() {
       '<div class="at-attachment-actions"><label class="at-btn at-btn-soft at-file-button">+ Add photos or PDFs<input type="file" data-at-files accept="image/*,application/pdf" multiple hidden></label><label class="at-btn at-btn-soft at-file-button">Take Picture<input type="file" data-at-files data-at-camera accept="image/*" capture="environment" hidden></label></div>' +
       '<div class="at-drop-zone" data-at-drop-zone role="region" aria-label="Drop supporting documents here" tabindex="0">Drag and drop photos or PDFs here, or use the buttons above.</div>' +
       '<div data-at-file-list class="at-file-list"></div></div>' +
+      (stageOne?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome — keep in Stage One</strong><p class="at-helper">Select an outcome to save your notes and return to Stage One without advancing the client.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div></section>':'') +
       '<div class="at-save-footer"><span data-at-status role="status" aria-live="polite">Ready to complete.</span>' +
       '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button></div>' +
       '</form></div><aside class="at-sidebar"><div class="at-side-card"><span class="at-side-overline">WORKFLOW</span><h3>Your review checklist</h3>' +
@@ -727,10 +729,11 @@ export function createAthenaMedicareFeature() {
     modal.addEventListener('cancel',event=>{event.preventDefault();close();});
     modal.showModal();
   }
-  async function saveReview(statusOverride='') {
+  async function saveReview(statusOverride='',contactOutcome='') {
     if(busy||!host?.querySelector('.at-form'))return;
+    if(contactOutcome&&(!contactOutcomes.includes(contactOutcome)||aepIntake?.source!=='aep-stage-one'||!validAepIntake(aepIntake,linkedClient?.id)))return;
     busy=true;
-    host.querySelectorAll('[data-at-save]').forEach(b=>b.disabled=true);
+    host.querySelectorAll('[data-at-save],[data-at-contact-outcome]').forEach(b=>b.disabled=true);
     say('Saving securely…');
     let savedRecord=false;
     let crmSections=[];
@@ -740,7 +743,7 @@ export function createAthenaMedicareFeature() {
       if(type==='annual_review' && !linkedClient?.id)throw Error('Select the existing CRM client before saving an annual review.');
       if(!linkedClient?.id && (!data.first_name||!data.last_name))
         throw Error('Enter the client\'s first and last name or select an existing CRM client.');
-      if(!skip.has(9)&&data.soa_status==='not_signed'&&!data.soa_reason)
+      if(!contactOutcome&&!skip.has(9)&&data.soa_status==='not_signed'&&!data.soa_reason)
         throw Error('Record why the Scope of Appointment was not signed (section 9).');
       const {data:auth,error:authError}=await supabase.auth.getUser();
       let createdClient=false;
@@ -815,7 +818,10 @@ export function createAthenaMedicareFeature() {
         vaultLoaded=true;
       }
       if(queued.length)await uploadQueuedFiles();
-      if(stageOne){
+      if(stageOne&&contactOutcome){
+        const {data:saved,error:outcomeError}=await supabase.rpc('aep_record_contact_outcome',{p_client_id:record.client_id,p_cycle_year:aepIntake.cycleYear,p_athena_review_id:record.id,p_outcome:contactOutcome});
+        if(outcomeError||saved!==true)throw Error('Notes saved, but the contact outcome could not be recorded. '+(outcomeError?.message||'Please retry.'));
+      }else if(stageOne){
         const {data:advanced,error:advanceError}=await supabase.rpc('aep_save_intake_for_signup',{
           p_client_id:record.client_id,p_cycle_year:aepIntake.cycleYear,p_athena_review_id:record.id
         });
@@ -851,7 +857,7 @@ export function createAthenaMedicareFeature() {
       say((savedRecord?'Review saved, but a secure detail or attachment needs attention: ':'Could not save: ')+(error.message||'Please retry.'),true);
     }finally{
       busy=false;
-      host?.querySelectorAll('[data-at-save]').forEach(b=>b.disabled=false);
+      host?.querySelectorAll('[data-at-save],[data-at-contact-outcome]').forEach(b=>b.disabled=false);
     }
   }
   async function loadFileList(){
@@ -931,15 +937,16 @@ export function createAthenaMedicareFeature() {
       if(clientError)throw clientError;
       if(task!==epoch||!active())return;
       if(stageContext){
-        if(!validAepIntake(stageContext,client.id)||stageContext.source!=='aep-stage-two'||data.review_kind!=='annual_review'||id!==stageContext.reviewId)throw Error('The saved review does not match this Stage Two client.');
+        if(!validAepIntake(stageContext,client.id)||data.review_kind!=='annual_review'||id!==stageContext.reviewId)throw Error('The saved review does not match this AEP client.');
+        const expectedStage=stageContext.source==='aep-stage-one'?'intake':'signup';
         const {data:progress,error:progressError}=await supabase.from('aep_client_cycle_progress').select('stage,athena_review_id').eq('client_id',client.id).eq('cycle_year',stageContext.cycleYear).single();
-        if(progressError||progress?.stage!=='signup'||progress.athena_review_id!==id)throw Error('This review is no longer in Stage Two.');
+        if(progressError||progress?.stage!==expectedStage||progress.athena_review_id!==id)throw Error('This review is no longer in the selected AEP stage.');
         if(task!==epoch||!active())return;
         aepIntake=stageContext;
       }
       record=data;linkedClient=client;
       renderEditor(data.form_data||{});
-      if(stageContext){host.querySelectorAll('[data-at-step]').forEach(step=>step.open=Number(step.dataset.atStep)===7);}
+      if(stageContext?.source==='aep-stage-two'){host.querySelectorAll('[data-at-step]').forEach(step=>step.open=Number(step.dataset.atStep)===7);}
       void loadOverviewNotes(client.id);
       void loadCRMForClient(client.id,true);
       void loadMedicareGovFromCRM(client.id);
@@ -996,6 +1003,7 @@ export function createAthenaMedicareFeature() {
     if(target.hasAttribute('data-at-saved')){void savedList();return;}
     if(target.hasAttribute('data-at-resume-local')){void recoverOnOpen();return;}
     if(target.hasAttribute('data-at-delete-local')){void deleteLocalUnfinished();return;}
+    if(target.hasAttribute('data-at-contact-outcome')){void saveReview('',target.dataset.atContactOutcome);return;}
     if(target.hasAttribute('data-at-save')){void confirmSoaAndSave();return;}
     if(target.hasAttribute('data-at-schedule-appointment')){
       // The main CRM appointment editor is hosted on the dashboard.
@@ -1156,7 +1164,7 @@ export function createAthenaMedicareFeature() {
       catch {handoff='';}
     }
     if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff)){
-      if(stageContext?.source==='aep-stage-two'){
+      if(stageContext?.source==='aep-stage-two'||(stageContext?.source==='aep-stage-one'&&stageContext.reviewId)){
         if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
       }else void openHandoffClient(node,handoff,stageContext);
     }
