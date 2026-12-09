@@ -177,6 +177,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) return;
     const counter = root.querySelector('[data-aep-review-client-count], [data-aep-intake-count]');
     const host = root.querySelector('[data-aep-intake-list]');
+    const signupHost = root.querySelector('[data-aep-signup-list]');
+    const signupCounter = root.querySelector('[data-aep-signup-count]');
     if (!counter) return;
     const token = ++aepClientLoadToken;
     const cycle = aepClientCycleYear();
@@ -184,6 +186,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     counter.textContent = '—';
     counter.setAttribute('aria-label','Loading client count');
     if (host) host.textContent = 'Loading clients…';
+    if (signupHost) signupHost.textContent = 'Loading clients…';
+    if (signupCounter) {signupCounter.textContent='—';signupCounter.setAttribute('aria-label','Loading client count');}
     try {
       const loadClients = async () => {
         const rows = [], size = 250;
@@ -217,9 +221,15 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshAepClients();return;}
       const advanced=new Set(progress.filter(p=>p.stage==='signup'||p.stage==='completed').map(p=>p.client_id));
-      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare')&&!advanced.has(c.id));
-      counter.textContent=rows.length.toLocaleString('en-US');
-      counter.setAttribute('aria-label',rows.length+' clients');
+      const eligible=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare'));
+      const signup=new Set(progress.filter(p=>p.stage==='signup').map(p=>p.client_id));
+      const rows=eligible.filter(c=>!advanced.has(c.id));
+      const signupRows=eligible.filter(c=>signup.has(c.id));
+      const count=state.route==='medicare-clients'?rows.length+signupRows.length:rows.length;
+      counter.textContent=count.toLocaleString('en-US');
+      counter.setAttribute('aria-label',count+' clients');
+      if(signupCounter){signupCounter.textContent=signupRows.length.toLocaleString('en-US');signupCounter.setAttribute('aria-label',signupRows.length+' clients');}
+      if(signupHost)signupHost.innerHTML=signupRows.length?'<div class="client-birthday-list">'+signupRows.map(c=>'<div class="client-birthday-row"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
       if(host) {
         host.innerHTML=rows.length?'<div class="client-birthday-list">'+rows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
         host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>{
@@ -227,7 +237,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
           if(!id)return;
           // Reuse Athena's existing authorized annual-review handoff.
           try {
-            sessionStorage.setItem('arctos:athena-review-client',id);
+            sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:'aep-stage-one',clientId:id,cycleYear:cycle}));
           } catch(error) {
             alert('Could not open this annual Medicare review. Please reopen Arctos and try again.');
             return;
@@ -239,6 +249,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       if(!current())return;
       counter.textContent='—';
       counter.setAttribute('aria-label','Client count unavailable');
+      if(signupCounter){signupCounter.textContent='—';signupCounter.setAttribute('aria-label','Client count unavailable');}
+      if(signupHost)signupHost.textContent='Could not load clients.';
       if(host){host.textContent='Could not load clients. ';const retry=document.createElement('button');retry.type='button';retry.className='btn secondary';retry.textContent='Try again';retry.onclick=()=>void refreshAepClients();host.append(retry);}
       console.error('AEP client list unavailable:',error);
     }
@@ -248,7 +260,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const nonClients = route === 'aep-review-non-clients';
       const otherClients = route === 'medicare-clients-other';
       const heading = otherClients ? 'Medicare Clients Other' : nonClients ? 'AEP Review Non-clients' : 'AEP Review Clients';
-      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p style="margin:0 0 4px;color:#243c4d;font-weight:600">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><div '+(attribute==='data-aep-intake-count'?'data-aep-intake-list aria-live="polite"':'')+' style="margin-top:12px;color:#243c4d;font-weight:600">No clients assigned yet.</div></section>';
+      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p style="margin:0 0 4px;color:#243c4d;font-weight:600">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><div '+(attribute==='data-aep-intake-count'?'data-aep-intake-list aria-live="polite"':attribute==='data-aep-signup-count'?'data-aep-signup-list aria-live="polite"':'')+' style="margin-top:12px;color:#243c4d;font-weight:600">No clients assigned yet.</div></section>';
       return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">'+esc(heading)+'</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:stretch">'+stage(1,'Client Intake / Update',otherClients?'data-medicare-other-intake-count':nonClients?'data-aep-non-client-intake-count':'data-aep-intake-count')+stage(2,'Client Sign Up',otherClients?'data-medicare-other-signup-count':nonClients?'data-aep-non-client-signup-count':'data-aep-signup-count')+'</div>';
     }
     if (route === 'medicare-clients') {
