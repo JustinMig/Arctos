@@ -372,12 +372,12 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         rows.push(...(data||[]));
         if((data||[]).length<size)break;
       }
-      const completed=new Set();
+      const completed=new Map();
       for(let offset=0;;offset+=size){
-        const {data,error}=await supabase.from('aep_client_cycle_progress').select('client_id').eq('cycle_year',cycle).eq('stage','completed').order('client_id').range(offset,offset+size-1);
+        const {data,error}=await supabase.from('aep_client_cycle_progress').select('client_id,athena_review_id,updated_at').eq('cycle_year',cycle).eq('stage','completed').order('client_id').range(offset,offset+size-1);
         if(error)throw error;
         if(!current())return;
-        (data||[]).forEach(p=>completed.add(p.client_id));
+        (data||[]).forEach(p=>completed.set(p.client_id,p));
         if((data||[]).length<size)break;
       }
       if(!current())return;
@@ -385,8 +385,25 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&completed.has(c.id));
       const alphabetical=new Intl.Collator('en-US',{sensitivity:'base'});
       names.sort((a,b)=>alphabetical.compare(String(a.last_name||'').trim(),String(b.last_name||'').trim())||alphabetical.compare(String(a.first_name||'').trim(),String(b.first_name||'').trim())||String(a.id).localeCompare(String(b.id)));
-      host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0;max-width:720px">'+names.map((c,i)=>'<li style="margin:0;'+(i?'border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);':'')+'"><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="display:block;width:100%;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 4px;min-height:44px;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
+      host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0;max-width:720px">'+names.map((c,i)=>'<li style="display:flex;align-items:center;gap:12px;margin:0;'+(i?'border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);':'')+'"><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="flex:1;min-width:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 4px;min-height:44px;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button><button type="button" class="btn secondary" data-aep-undo-completed="'+esc(c.id)+'" style="flex-shrink:0">Remove</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
       host.querySelectorAll('[data-aep-completed-client]').forEach(button=>button.onclick=()=>{if(button.dataset.aepCompletedClient)openClient(button.dataset.aepCompletedClient);});
+      host.querySelectorAll('[data-aep-undo-completed]').forEach(button=>button.onclick=async()=>{
+        const id=button.dataset.aepUndoCompleted,p=completed.get(id);
+        if(!current()||!p)return;
+        const client=names.find(c=>c.id===id);
+        const name=[client?.first_name,client?.last_name].filter(Boolean).join(' ')||'this client';
+        if(!p.athena_review_id||!p.updated_at){alert('The original saved review could not be found. No information has been removed.');return;}
+        if(cycle!==aepClientCycleYear()){void refreshCompletedReviewPage();return;}
+        if(!confirm('Remove '+name+' from Medicare Reviews Completed and return their review to Stage Two? Their client record and saved review information will be kept.'))return;
+        button.disabled=true;
+        try{
+          const {data,error}=await supabase.rpc('aep_reopen_completed_review',{p_client_id:id,p_cycle_year:cycle,p_athena_review_id:p.athena_review_id,p_expected_updated_at:p.updated_at});
+          if(error||data!==true)throw error||Error('The review could not be reopened.');
+          if(current())await refreshCompletedReviewPage();
+        }catch(error){
+          if(current())alert(error?.message||'Could not remove the completed review. Please try again.');
+        }finally{button.disabled=false;}
+      });
     }catch(error){
       if(!current())return;
       host.textContent='Could not load completed reviews. ';
