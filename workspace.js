@@ -303,7 +303,9 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshCompletedReviewPage();return;}
       const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare')&&completed.has(c.id));
-      host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0">'+names.map(c=>'<li><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="display:block;width:100%;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;padding:8px 0;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
+      const alphabetical=new Intl.Collator('en-US',{sensitivity:'base'});
+      names.sort((a,b)=>alphabetical.compare(String(a.last_name||'').trim(),String(b.last_name||'').trim())||alphabetical.compare(String(a.first_name||'').trim(),String(b.first_name||'').trim())||String(a.id).localeCompare(String(b.id)));
+      host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0;max-width:720px">'+names.map((c,i)=>'<li style="margin:0;'+(i?'border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);':'')+'"><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="display:block;width:100%;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 4px;min-height:44px;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
       host.querySelectorAll('[data-aep-completed-client]').forEach(button=>button.onclick=()=>{if(button.dataset.aepCompletedClient)openClient(button.dataset.aepCompletedClient);});
     }catch(error){
       if(!current())return;
