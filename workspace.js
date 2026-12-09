@@ -38,7 +38,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   async function athenaMedicare() {
     if (!athenaModule) athenaModule = import('./athena-medicare.js?v=sunfire-review-1')
       .then(({ createAthenaMedicareFeature }) => {
-        athenaFeature = createAthenaMedicareFeature();
+        athenaFeature = createAthenaMedicareFeature({openClientAppointment:openAthenaAppointment});
         return athenaFeature;
       }).catch(error => { athenaModule = null; throw error; });
     return athenaModule;
@@ -1837,6 +1837,24 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     void refreshAppointmentSlots();
     d.baseline?.();
     return d;
+  }
+
+  // Athena stays mounted while the standard CRM appointment dialog is open.
+  async function openAthenaAppointment(clientId) {
+    const source=root.querySelector('#athena-medicare-host');
+    if(state.destroyed||state.route!=='athena-medicare'||!source?.isConnected)return;
+    const client=await repository.getClient(clientId);
+    if(state.destroyed||state.route!=='athena-medicare'||!source.isConnected)return;
+    if(!client?.id||String(client.id)!==String(clientId)||String(client.status||'').toLowerCase()==='deceased')
+      throw new Error('This client is unavailable for an appointment.');
+    openAppointment(todayKey(),null,saved=>{
+      const month=String(saved.event_date||'').slice(0,7);
+      if(/^\d{4}-\d{2}$/.test(month)){
+        try{sessionStorage.removeItem(calendarSessionKey(month));}catch{}
+      }
+      state.calendarLoadedAt=0;
+      if(!month||state.calendarLoadedKey===month)state.calendarLoadedKey='';
+    },client);
   }
 
   // Call Data -> appointment uses the same scheduler as Overview and Calendar.
