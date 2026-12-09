@@ -28,3 +28,15 @@ export function summarizePremiumProduction(rows = [], period = centralPremiumPer
   }
   return { monthly, yearly, monthlyPolicies, yearlyPolicies, monthName: period.monthName, year: period.year };
 }
+
+/** Shared configured commission rate estimates; no database reads. */
+export const CMS_MA_RATES = Object.freeze({ 2026: Object.freeze({ initial: 694, renewal: 347 }), 2027: Object.freeze({ initial: 725, renewal: 363 }) });
+export function currentContractYear(at = new Date()) {
+  const { year, month } = centralPremiumPeriod(at);
+  return month >= 6 ? year + 1 : year;
+}
+export function medicareRateCardsMarkup(year = currentContractYear()) {
+  const rates = CMS_MA_RATES[Number(year)] || null;
+  const currency = value => rates ? value.toLocaleString('en-US', { style:'currency', currency:'USD' }) : 'Rate unavailable';
+  return '<div class="tracker-metrics three rates"><article><span>New / T65 Initial</span><strong>'+currency(rates?.initial)+'</strong></article><article><span>MA → MA Switch</span><strong>'+currency(rates?.renewal)+'</strong></article><article><span>Renewal Monthly Eq.</span><strong>'+currency(rates ? rates.renewal/12 : null)+'</strong></article></div>';
+}
