@@ -226,8 +226,9 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         target.querySelectorAll('[data-aep-non-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepNonClient;
           if(!id)return;
-          if(stage==='signup'){openClient(id);return;}
-          try{sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:'aep-stage-one',queue:'non-clients',clientId:id,cycleYear:cycle,reviewId:progress.get(id)?.athena_review_id||null}));}
+          const reviewId=progress.get(id)?.athena_review_id||null;
+          if(stage==='signup'&&!reviewId){alert('The saved intake could not be found.');return;}
+          try{sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:stage==='signup'?'aep-stage-two':'aep-stage-one',queue:'non-clients',clientId:id,cycleYear:cycle,reviewId}));}
           catch(error){alert('Could not open this Medicare review. Please reopen Arctos and try again.');return;}
           location.hash='#/athena-medicare';
         });
@@ -301,7 +302,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const signup=new Map(progress.filter(p=>p.stage==='signup').map(p=>[p.client_id,p.athena_review_id]));
       const signupProgress=new Map(progress.filter(p=>p.stage==='signup').map(p=>[p.client_id,p]));
       const completed=new Set(progress.filter(p=>p.stage==='completed').map(p=>p.client_id));
-      const completedRows=eligible.filter(c=>completed.has(c.id));
+      const completedRows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&completed.has(c.id));
       const excluded=new Set(progress.filter(p=>p.stage==='excluded').map(p=>p.client_id));
       if(excludedCounter){const n=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&excluded.has(c.id)).length;excludedCounter.textContent=n.toLocaleString('en-US');excludedCounter.setAttribute('aria-label',n+' clients');}
       if(completedCounter){completedCounter.textContent=completedRows.length.toLocaleString('en-US');completedCounter.setAttribute('aria-label',completedRows.length+' clients');}
@@ -360,7 +361,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     try{
       const rows=[],size=250;
       for(let offset=0;;offset+=size){
-        let q=supabase.from('clients').select('id,first_name,last_name,products,status').contains('products',['medicare']).order('last_name').order('first_name').order('id').range(offset,offset+size-1);
+        let q=supabase.from('clients').select('id,first_name,last_name,products,status').order('last_name').order('first_name').order('id').range(offset,offset+size-1);
         if(!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())){
           if(!repository.user?.id)throw Error('Client access could not be verified.');
           q=q.eq('assigned_agent_id',repository.user.id);
@@ -381,7 +382,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       }
       if(!current())return;
       if(cycle!==aepClientCycleYear()){void refreshCompletedReviewPage();return;}
-      const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare')&&completed.has(c.id));
+      const names=rows.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&completed.has(c.id));
       const alphabetical=new Intl.Collator('en-US',{sensitivity:'base'});
       names.sort((a,b)=>alphabetical.compare(String(a.last_name||'').trim(),String(b.last_name||'').trim())||alphabetical.compare(String(a.first_name||'').trim(),String(b.first_name||'').trim())||String(a.id).localeCompare(String(b.id)));
       host.innerHTML=names.length?'<ul style="list-style:none;padding:0;margin:0;max-width:720px">'+names.map((c,i)=>'<li style="margin:0;'+(i?'border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);':'')+'"><button type="button" data-aep-completed-client="'+esc(c.id)+'" style="display:block;width:100%;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:left;padding:12px 4px;min-height:44px;cursor:pointer">'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</button></li>').join('')+'</ul>':'<p>No completed reviews yet.</p>';
