@@ -179,7 +179,7 @@ function mimeOf(file) {
 }
 function shortFileName(name) { return String(name).replace(/[^a-zA-Z0-9._-]/g,'-').slice(0,90); }
 
-export function createAthenaMedicareFeature() {
+export function createAthenaMedicareFeature({openClientAppointment}={}) {
   let host=null, mode='home', record=null, linkedClient=null, files=[],queued=[],busy=false,dirty=false;
   let aepIntake=null;
   const contactOutcomes=['Left Voicemail','Left Text Message','Phone Number Not Active','Requires In-Person Meeting','No Answer',"Doesn't Want Help"];
@@ -400,7 +400,7 @@ export function createAthenaMedicareFeature() {
       '<div class="at-attachment-actions"><label class="at-btn at-btn-soft at-file-button">+ Add photos or PDFs<input type="file" data-at-files accept="image/*,application/pdf" multiple hidden></label><label class="at-btn at-btn-soft at-file-button">Take Picture<input type="file" data-at-files data-at-camera accept="image/*" capture="environment" hidden></label></div>' +
       '<div class="at-drop-zone" data-at-drop-zone role="region" aria-label="Drop supporting documents here" tabindex="0">Drag and drop photos or PDFs here, or use the buttons above.</div>' +
       '<div data-at-file-list class="at-file-list"></div></div>' +
-      (stageOne?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome — keep in Stage One</strong><p class="at-helper">Select an outcome to save your notes and return to Stage One without advancing the client.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div></section>':'') +
+      (stageOne?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome — keep in Stage One</strong><p class="at-helper">Select an outcome to save your notes and return to Stage One without advancing the client.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div><button type="button" class="at-btn at-btn-soft" data-at-create-appointment style="display:block;width:100%;margin-top:8px">Create Appointment</button></section>':'') +
       '<div class="at-save-footer"><span data-at-status role="status" aria-live="polite">Ready to complete.</span>' +
       '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button></div>' +
       '</form></div><aside class="at-sidebar"><div class="at-side-card"><span class="at-side-overline">WORKFLOW</span><h3>Your review checklist</h3>' +
@@ -733,7 +733,7 @@ export function createAthenaMedicareFeature() {
     if(busy||!host?.querySelector('.at-form'))return;
     if(contactOutcome&&(!contactOutcomes.includes(contactOutcome)||aepIntake?.source!=='aep-stage-one'||!validAepIntake(aepIntake,linkedClient?.id)))return;
     busy=true;
-    host.querySelectorAll('[data-at-save],[data-at-contact-outcome]').forEach(b=>b.disabled=true);
+    host.querySelectorAll('[data-at-save],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=true);
     say('Saving securely…');
     let savedRecord=false;
     let crmSections=[];
@@ -857,7 +857,7 @@ export function createAthenaMedicareFeature() {
       say((savedRecord?'Review saved, but a secure detail or attachment needs attention: ':'Could not save: ')+(error.message||'Please retry.'),true);
     }finally{
       busy=false;
-      host?.querySelectorAll('[data-at-save],[data-at-contact-outcome]').forEach(b=>b.disabled=false);
+      host?.querySelectorAll('[data-at-save],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=false);
     }
   }
   async function loadFileList(){
@@ -1003,6 +1003,16 @@ export function createAthenaMedicareFeature() {
     if(target.hasAttribute('data-at-saved')){void savedList();return;}
     if(target.hasAttribute('data-at-resume-local')){void recoverOnOpen();return;}
     if(target.hasAttribute('data-at-delete-local')){void deleteLocalUnfinished();return;}
+    if(target.hasAttribute('data-at-create-appointment')){
+      if(busy||target.disabled||!linkedClient?.id)return;
+      if(typeof openClientAppointment!=='function'){say('Appointment scheduler is unavailable. Please refresh and try again.',true);return;}
+      const clientId=linkedClient.id,request=epoch;
+      target.disabled=true;
+      Promise.resolve().then(()=>openClientAppointment(clientId)).catch(error=>{
+        if(request===epoch&&active())say(error?.message||'Unable to open appointment scheduler.',true);
+      }).finally(()=>{if(target.isConnected)target.disabled=false;});
+      return;
+    }
     if(target.hasAttribute('data-at-contact-outcome')){void saveReview('',target.dataset.atContactOutcome);return;}
     if(target.hasAttribute('data-at-save')){void confirmSoaAndSave();return;}
     if(target.hasAttribute('data-at-schedule-appointment')){
