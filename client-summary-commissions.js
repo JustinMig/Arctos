@@ -1,5 +1,5 @@
 import { mhRepository, supabase } from './supabase-repository.js';
-import { centralPremiumPeriod, summarizePremiumProduction } from './client-summary-model.js';
+import { centralPremiumPeriod, summarizePremiumProduction, CMS_MA_RATES, currentContractYear, medicareRateCardsMarkup } from './client-summary-model.js?v=shared-medicare-rates-1';
 import { medicareReviewYear } from './medicare-review-cycle.js';
 
 const ICONS = {
@@ -11,7 +11,6 @@ const ICONS = {
   reviews: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM8 14l3 3 5-6"/></svg>'
 };
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const CMS_MA_RATES = Object.freeze({ 2026: { initial: 694, renewal: 347 }, 2027: { initial: 725, renewal: 363 } });
 let statsToken = 0;
 
 const money = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—';
@@ -42,10 +41,6 @@ mhRepository.clientSummaryCounts = async function clientSummaryCounts() {
     reviews:Number(reviewsResult.count||0) };
 };
 
-function currentContractYear() {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone:'America/Chicago', year:'numeric', month:'2-digit' }).formatToParts(new Date()).map(p => [p.type,p.value]));
-  return Number(parts.month) >= 6 ? Number(parts.year) + 1 : Number(parts.year);
-}
 function monthsEnrolledInYear(date) {
   const match = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return 0;
@@ -236,8 +231,7 @@ function periodCard(title, summary, t65 = false) {
   return `<article class="medicare-period-card"><header><strong>${esc(title)}</strong><b>${summary.total} sale${summary.total===1?'':'s'}</b></header><div><span>${t65?'T65 Clients':'New / T65'}</span><strong>${t65?summary.t65:summary.initial}</strong></div>${t65?'':`<div><span>Switches</span><strong>${summary.switches}</strong></div>`}<footer><span>Commission Est.</span><strong>${summary.payout===null?'—':money(summary.payout)}</strong></footer></article>`;
 }
 function medicarePanel(data) {
-  const r = data.rates;
-  return `<section class="commission-tracker-panel medicare-tracker-panel"><header><div><span>Medicare</span><h3>Commission Tracker</h3></div><b>${data.contractYear}</b></header><div class="tracker-metrics three rates"><article><span>New / T65 Initial</span><strong>${r?money(r.initial):'Rate unavailable'}</strong></article><article><span>MA → MA Switch</span><strong>${r?money(r.switch):'Rate unavailable'}</strong></article><article><span>Renewal Monthly Eq.</span><strong>${r?money(r.renewalMonthlyEquivalent):'Rate unavailable'}</strong></article></div><div class="tracker-metrics three book"><article><span>Current Medicare Book</span><strong>${data.bookCount}</strong><small>active plan clients</small></article><article><span>Monthly Renewal Equivalent</span><strong>${data.monthlyRenewals===null?'—':money(data.monthlyRenewals)}</strong></article><article><span>Annual Renewal Value</span><strong>${data.annualRenewals===null?'—':money(data.annualRenewals)}</strong></article></div><div class="medicare-period-grid">${periodCard('AEP',data.periods.AEP)}${periodCard('OEP',data.periods.OEP)}${periodCard('SEP',data.periods.SEP)}${periodCard('T65 / IEP',data.periods['T65 / IEP'],true)}</div><p class="commission-tracker-note">Book values use current saved Medicare plans. AEP/OEP/SEP/T65 sales are recorded automatically when an M&H health plan is saved or changed. Estimates use the same CMS-maximum rate model as Mayer CRM; actual carrier compensation can differ.</p></section>`;
+  return `<section class="commission-tracker-panel medicare-tracker-panel"><header><div><span>Medicare</span><h3>Commission Tracker</h3></div><b>${data.contractYear}</b></header>${medicareRateCardsMarkup(data.contractYear)}<div class="tracker-metrics three book"><article><span>Current Medicare Book</span><strong>${data.bookCount}</strong><small>active plan clients</small></article><article><span>Monthly Renewal Equivalent</span><strong>${data.monthlyRenewals===null?'—':money(data.monthlyRenewals)}</strong></article><article><span>Annual Renewal Value</span><strong>${data.annualRenewals===null?'—':money(data.annualRenewals)}</strong></article></div><div class="medicare-period-grid">${periodCard('AEP',data.periods.AEP)}${periodCard('OEP',data.periods.OEP)}${periodCard('SEP',data.periods.SEP)}${periodCard('T65 / IEP',data.periods['T65 / IEP'],true)}</div><p class="commission-tracker-note">Book values use current saved Medicare plans. AEP/OEP/SEP/T65 sales are recorded automatically when an M&H health plan is saved or changed. Estimates use the same CMS-maximum rate model as Mayer CRM; actual carrier compensation can differ.</p></section>`;
 }
 
 function mountCommissionTracker(dialog) {
