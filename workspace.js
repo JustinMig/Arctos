@@ -222,7 +222,18 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       counter.setAttribute('aria-label',rows.length+' clients');
       if(host) {
         host.innerHTML=rows.length?'<div class="client-birthday-list">'+rows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
-        host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>openClient(button.dataset.aepOpenClient));
+        host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>{
+          const id=button.dataset.aepOpenClient;
+          if(!id)return;
+          // Reuse Athena's existing authorized annual-review handoff.
+          try {
+            sessionStorage.setItem('arctos:athena-review-client',id);
+          } catch(error) {
+            alert('Could not open this annual Medicare review. Please reopen Arctos and try again.');
+            return;
+          }
+          location.hash='#/athena-medicare';
+        });
       }
     } catch(error) {
       if(!current())return;
