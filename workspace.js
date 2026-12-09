@@ -166,7 +166,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
 
   function pageBody(route) {
     if (route === 'aep-review-clients') {
-      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p class="muted" style="margin:0 0 4px">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><p class="muted" style="margin-bottom:0">No clients assigned yet.</p></section>';
+      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p class="muted" style="margin:0 0 4px">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><p class="muted" style="margin-bottom:0">No clients assigned yet.</p></section>';
       return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">AEP Review Clients</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:stretch">'+stage(1,'Client Intake / Update','data-aep-intake-count')+stage(2,'Client Sign Up','data-aep-signup-count')+'</div>';
     }
     if (route === 'medicare-clients') {
