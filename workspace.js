@@ -11,7 +11,7 @@ import { ageFromBirthDate } from './client-age-utils.js?v=2026-10-23';
 import { medicareReviewYear, loadMedicareReviewClients } from './medicare-review-cycle.js';
 import { bindClientReviewCheckoff } from './client-review-checkoff.js';
 import { supabase } from './supabase-repository.js';
-import { shell, TOOLS, icon, empty, note, pending, saveFooter, options, input, dateInput, select, textArea, clientForm, calendarMarkup, dailyDashboardMarkup } from './views.js?v=medicare-clients-nav-1';
+import { shell, TOOLS, icon, empty, note, pending, saveFooter, options, input, dateInput, select, textArea, clientForm, calendarMarkup, dailyDashboardMarkup } from './views.js?v=medicare-workspace-label-1';
 
 /** Repository injection is for the future isolated backend and local tests, never a legacy connection. */
 export function createWorkspace(root, repository = disconnectedRepository, { ensureClientFeatures, ensureCampaignFeatures, ensureLeadFeatures, ensureQuickFeatures } = {}) {
