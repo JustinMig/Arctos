@@ -541,7 +541,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       if(error)throw error;
       if(linkedClient?.id!==clientId || !host?.querySelector('.at-form'))return;
       const field=host.querySelector('[name="overview_notes"]');
-      if(field && !editedFields.has('overview_notes'))field.value=String(data.notes||'');
+      if(field && !editedFields.has('overview_notes') && !(record?.office_direct_saved_at&&Object.hasOwn(record.form_data||{},'overview_notes')))field.value=String(data.notes||'');
     }catch(error){console.warn('Could not load client overview notes',error);}
   }
   function selectClient(client){
@@ -914,7 +914,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       const list=[],size=250;
       for(let offset=0;;offset+=size){
         const {data,error}=await supabase.from(TABLE).select('id,client_id,full_name,review_kind,workflow_status,updated_at,next_contact_date')
-          .neq('workflow_status','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+size-1);
+          .neq('workflow_status','completed').is('office_stage_two_at',null).order('updated_at',{ascending:false}).order('id').range(offset,offset+size-1);
         if(error)throw error;
         if(request!==epoch||!active())return;
         list.push(...(data||[]));
@@ -945,7 +945,9 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         .select('id,first_name,last_name,phone,date_of_birth,email,address1,city,state,zip_code,county,gender,veteran').eq('id',data.client_id).single();
       if(clientError)throw clientError;
       if(task!==epoch||!active())return;
-      if(stageContext){
+      if(stageContext?.source==='office-stage-two'){
+        if(stageContext.clientId!==data.client_id||stageContext.reviewId!==id||!data.office_stage_two_at||data.workflow_status==='completed')throw Error('This review is no longer in Stage Two Medicare Intake.');
+      }else if(stageContext){
         if(!validAepIntake(stageContext,client.id)||data.review_kind!=='annual_review'||id!==stageContext.reviewId)throw Error('The saved review does not match this AEP client.');
         const expectedStage=stageContext.source==='aep-stage-one'?'intake':'signup';
         const {data:progress,error:progressError}=await supabase.from('aep_client_cycle_progress').select('stage,athena_review_id').eq('client_id',client.id).eq('cycle_year',stageContext.cycleYear).single();
@@ -1183,7 +1185,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       catch {handoff='';}
     }
     if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff)){
-      if(stageContext?.source==='aep-stage-two'||(stageContext?.source==='aep-stage-one'&&stageContext.reviewId)){
+      if(stageContext?.source==='office-stage-two'&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
+      else if(stageContext?.source==='aep-stage-two'||(stageContext?.source==='aep-stage-one'&&stageContext.reviewId)){
         if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
       }else void openHandoffClient(node,handoff,stageContext);
     }
