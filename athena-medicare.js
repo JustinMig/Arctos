@@ -182,7 +182,7 @@ function shortFileName(name) { return String(name).replace(/[^a-zA-Z0-9._-]/g,'-
 export function createAthenaMedicareFeature() {
   let host=null, mode='home', record=null, linkedClient=null, files=[],queued=[],busy=false,dirty=false;
   let aepIntake=null;
-  const validAepIntake=(context,id)=>context?.source==='aep-stage-one'&&context.clientId===id&&Number.isInteger(context.cycleYear)&&context.cycleYear>=2026&&context.cycleYear<=9999;
+  const validAepIntake=(context,id)=>['aep-stage-one','aep-stage-two'].includes(context?.source)&&context.clientId===id&&Number.isInteger(context.cycleYear)&&context.cycleYear>=2026&&context.cycleYear<=9999;
   let epoch=0, searchToken=0, searchTimer=0, medicareGovLoadToken=0, vaultOriginal={}, vaultLoaded=false;
   let crmLoadToken=0, recoveryTimer=0, recoveryWrites=Promise.resolve(), recoveryUserPromise=null;
   const editedFields=new Set(), editedLists=new Set(), editedRows=new Set();
@@ -382,12 +382,13 @@ export function createAthenaMedicareFeature() {
     mode='edit';
     const type = record?.review_kind || data.review_kind || 'new_intake';
     const heading=type==='annual_review' ? 'Annual Medicare review' : 'New Medicare intake';
-    const stageOne=Boolean(aepIntake&&type==='annual_review');
+    const stageOne=Boolean(aepIntake?.source==='aep-stage-one'&&type==='annual_review');
+    const stageTwo=Boolean(aepIntake?.source==='aep-stage-two'&&type==='annual_review');
     host.innerHTML='<div class="at-app">' + hero('A clear record of eligibility, needs, comparison, and follow-through.') +
       '<div class="at-toolbar"><button type="button" class="at-btn at-btn-soft" data-at-home>← Workspace</button>' +
       '<div class="at-toolbar-right"><span class="at-kind">' + esc(heading) + '</span>' +
       (record?.id ? '<button type="button" class="at-btn at-btn-delete" data-at-delete>Delete</button>' : '') +
-      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':'Save review')+'</button></div></div>' +
+      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save review')+'</button></div></div>' +
       '<div class="at-form-layout"><div class="at-form-main">' +
       '<div class="at-overview"><strong>' + esc(heading) + '</strong><p>Open each section, record the conversation and save as a draft or completed review. When linked to a CRM client, edits to contact information, Medicare details, current coverage, doctors, medications and the first two pharmacies also update that client record when saved. Sections marked Already in CRM are not changed. A recommended future plan stays a recommendation until enrollment.</p></div>' +
       clientPicker() +
@@ -399,7 +400,7 @@ export function createAthenaMedicareFeature() {
       '<div class="at-drop-zone" data-at-drop-zone role="region" aria-label="Drop supporting documents here" tabindex="0">Drag and drop photos or PDFs here, or use the buttons above.</div>' +
       '<div data-at-file-list class="at-file-list"></div></div>' +
       '<div class="at-save-footer"><span data-at-status role="status" aria-live="polite">Ready to complete.</span>' +
-      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':'Save Athena review')+'</button></div>' +
+      '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button></div>' +
       '</form></div><aside class="at-sidebar"><div class="at-side-card"><span class="at-side-overline">WORKFLOW</span><h3>Your review checklist</h3>' +
       '<div data-at-progress><strong>0 of 9</strong><small>sections recorded or skipped</small></div>' +
       '<div class="at-progress-track"><i data-at-progress-bar></i></div>' +
@@ -761,10 +762,12 @@ export function createAthenaMedicareFeature() {
         (editedFields.has('first_name') || editedFields.has('last_name'));
       const name=changedName ? [data.first_name||linkedClient.first_name,data.last_name||linkedClient.last_name].filter(Boolean).join(' ').trim() :
         displayName(linkedClient)||[data.first_name,data.last_name].filter(Boolean).join(' ').trim();
-      const stageOne=Boolean(aepIntake&&type==='annual_review');
-      if(stageOne&&!validAepIntake(aepIntake,linkedClient?.id))throw Error('This review must remain linked to its original AEP client.');
-      const status=stageOne?'follow_up':statusOverride||host.querySelector('[name="workflow_status"]')?.value||record?.workflow_status||'draft';
-      if(stageOne)data.workflow_status=status;
+      const stageOne=Boolean(aepIntake?.source==='aep-stage-one'&&type==='annual_review');
+      const stageTwo=Boolean(aepIntake?.source==='aep-stage-two'&&type==='annual_review');
+      if((stageOne||stageTwo)&&!validAepIntake(aepIntake,linkedClient?.id))throw Error('This review must remain linked to its original AEP client.');
+      if(stageTwo&&(!record?.id||record.id!==aepIntake.reviewId))throw Error('The original Stage Two review must be reopened.');
+      const status=stageOne?'follow_up':stageTwo?'completed':statusOverride||host.querySelector('[name="workflow_status"]')?.value||record?.workflow_status||'draft';
+      if(stageOne||stageTwo)data.workflow_status=status;
       const payload={client_id:linkedClient.id,full_name:name,review_kind:type,
         workflow_status:status,review_date:data.review_date||null,next_contact_date:data.followup_date||null,
         form_data:data,updated_at:new Date().toISOString()};
@@ -818,13 +821,19 @@ export function createAthenaMedicareFeature() {
         });
         if(advanceError||advanced!==true)throw Error('Intake saved, but the client could not move to Stage Two. '+(advanceError?.message||'Please retry.'));
       }
+      if(stageTwo){
+        const {data:completed,error:completeError}=await supabase.rpc('aep_complete_signup',{
+          p_client_id:record.client_id,p_cycle_year:aepIntake.cycleYear,p_athena_review_id:record.id
+        });
+        if(completeError||completed!==true)throw Error('Review saved, but the client could not move to Medicare Reviews Completed. '+(completeError?.message||'Please retry.'));
+      }
       dirty=false;
       await clearRecovery().catch(error=>console.warn('Could not clear a completed recovery draft:',error));
       editedFields.clear();editedLists.clear();editedRows.clear();
-      if(stageOne){
+      if(stageOne||stageTwo){
         window.dispatchEvent(new CustomEvent('mig:client-updated',{detail:{client_id:record.client_id,source:'athena-medicare'}}));
         busy=false;
-        location.hash='#/aep-review-clients';
+        location.hash=stageTwo?'#/medicare-clients':'#/aep-review-clients';
         return;
       }
       renderEditor(record.form_data||{});
@@ -908,7 +917,7 @@ export function createAthenaMedicareFeature() {
     const matches=(box._records||[]).filter(r=>(r.full_name+' '+r.review_kind+' '+r.workflow_status).toLowerCase().includes(search));
     box.innerHTML=matches.length?matches.map(savedListCard).join(''):'<p class="at-empty">No matching saved Athena reviews yet.</p>';
   }
-  async function openSaved(id){
+  async function openSaved(id,stageContext=null){
     if(!canLeave())return;
     const task=++epoch;
     mode='loading';reset();epoch=task;
@@ -921,8 +930,17 @@ export function createAthenaMedicareFeature() {
         .select('id,first_name,last_name,phone,date_of_birth,email,address1,city,state,zip_code,county,gender,veteran').eq('id',data.client_id).single();
       if(clientError)throw clientError;
       if(task!==epoch||!active())return;
+      if(stageContext){
+        if(!validAepIntake(stageContext,client.id)||stageContext.source!=='aep-stage-two'||data.review_kind!=='annual_review'||id!==stageContext.reviewId)throw Error('The saved review does not match this Stage Two client.');
+        const {data:progress,error:progressError}=await supabase.from('aep_client_cycle_progress').select('stage,athena_review_id').eq('client_id',client.id).eq('cycle_year',stageContext.cycleYear).single();
+        if(progressError||progress?.stage!=='signup'||progress.athena_review_id!==id)throw Error('This review is no longer in Stage Two.');
+        if(task!==epoch||!active())return;
+        aepIntake=stageContext;
+      }
       record=data;linkedClient=client;
       renderEditor(data.form_data||{});
+      if(stageContext){host.querySelectorAll('[data-at-step]').forEach(step=>step.open=Number(step.dataset.atStep)===7);}
+      void loadOverviewNotes(client.id);
       void loadCRMForClient(client.id,true);
       void loadMedicareGovFromCRM(client.id);
       void readVault(client.id);
@@ -1137,8 +1155,11 @@ export function createAthenaMedicareFeature() {
       try {stageContext=JSON.parse(handoff);handoff=stageContext.clientId||'';}
       catch {handoff='';}
     }
-    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff))
-      void openHandoffClient(node,handoff,stageContext);
+    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(handoff)){
+      if(stageContext?.source==='aep-stage-two'){
+        if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
+      }else void openHandoffClient(node,handoff,stageContext);
+    }
     // Stay on the Athena home screen; unfinished reviews are listed for explicit selection.
   }
   function onToggle(event){
