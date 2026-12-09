@@ -401,7 +401,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       '<div class="at-attachment-actions"><label class="at-btn at-btn-soft at-file-button">+ Add photos or PDFs<input type="file" data-at-files accept="image/*,application/pdf" multiple hidden></label><label class="at-btn at-btn-soft at-file-button">Take Picture<input type="file" data-at-files data-at-camera accept="image/*" capture="environment" hidden></label></div>' +
       '<div class="at-drop-zone" data-at-drop-zone role="region" aria-label="Drop supporting documents here" tabindex="0">Drag and drop photos or PDFs here, or use the buttons above.</div>' +
       '<div data-at-file-list class="at-file-list"></div></div>' +
-      ((stageOne||stageTwo)?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome</strong><p class="at-helper">Doesn’t Want Help and Do Not Contact move the client to No Review Needed or Do Not Contact. '+(stageOne?'Other outcomes keep the client in Stage One.':'')+'</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.filter(outcome=>stageOne||excludesAepReview(outcome)).map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div><button type="button" class="at-btn at-btn-soft" data-at-create-appointment style="display:block;width:100%;margin-top:8px">Create Appointment</button></section>':'') +
+      ((stageOne||stageTwo)?'<section style="margin:16px 0;padding:12px 0;border-top:1px solid #ccd5df"><strong>Contact outcome</strong><p class="at-helper">Doesn’t Want Help and Do Not Contact move the client to No Review Needed or Do Not Contact. '+(stageOne?'Other outcomes keep the client in Stage One.':'Other outcomes keep the client in Stage Two.')+'</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px">'+contactOutcomes.map(outcome=>'<button type="button" class="at-btn at-btn-soft" data-at-contact-outcome="'+esc(outcome)+'">'+esc(outcome)+'</button>').join('')+'</div><button type="button" class="at-btn at-btn-soft" data-at-create-appointment style="display:block;width:100%;margin-top:8px">Create Appointment</button></section>':'') +
       '<div class="at-save-footer"><span data-at-status role="status" aria-live="polite">Ready to complete.</span>' +
       '<button type="button" class="at-btn at-btn-primary" data-at-save>'+(stageOne?'Save for Stage Two':stageTwo?'Save and Complete':'Save Athena review')+'</button></div>' +
       '</form></div><aside class="at-sidebar"><div class="at-side-card"><span class="at-side-overline">WORKFLOW</span><h3>Your review checklist</h3>' +
@@ -733,7 +733,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
   async function saveReview(statusOverride='',contactOutcome='') {
     if(busy||!host?.querySelector('.at-form'))return;
     const excluded=excludesAepReview(contactOutcome);
-    if(contactOutcome&&(!contactOutcomes.includes(contactOutcome)||(!excluded&&aepIntake?.source!=='aep-stage-one')||!validAepIntake(aepIntake,linkedClient?.id)))return;
+    if(contactOutcome&&(!contactOutcomes.includes(contactOutcome)||!validAepIntake(aepIntake,linkedClient?.id)))return;
     busy=true;
     host.querySelectorAll('[data-at-save],[data-at-contact-outcome],[data-at-create-appointment]').forEach(b=>b.disabled=true);
     say('Saving securely…');
@@ -771,7 +771,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       const stageTwo=Boolean(aepIntake?.source==='aep-stage-two'&&type==='annual_review');
       if((stageOne||stageTwo)&&!validAepIntake(aepIntake,linkedClient?.id))throw Error('This review must remain linked to its original AEP client.');
       if(stageTwo&&(!record?.id||record.id!==aepIntake.reviewId))throw Error('The original Stage Two review must be reopened.');
-      const status=stageOne||excluded?'follow_up':stageTwo?'completed':statusOverride||host.querySelector('[name="workflow_status"]')?.value||record?.workflow_status||'draft';
+      const status=stageOne||contactOutcome?'follow_up':stageTwo?'completed':statusOverride||host.querySelector('[name="workflow_status"]')?.value||record?.workflow_status||'draft';
       if(stageOne||stageTwo)data.workflow_status=status;
       const payload={client_id:linkedClient.id,full_name:name,review_kind:type,
         workflow_status:status,review_date:data.review_date||null,next_contact_date:data.followup_date||null,
@@ -832,7 +832,11 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         });
         if(advanceError||advanced!==true)throw Error('Intake saved, but the client could not move to Stage Two. '+(advanceError?.message||'Please retry.'));
       }
-      if(stageTwo&&!excluded){
+      if(stageTwo&&contactOutcome&&!excluded){
+        const {data:saved,error:outcomeError}=await supabase.rpc('aep_record_signup_outcome',{p_client_id:record.client_id,p_cycle_year:aepIntake.cycleYear,p_athena_review_id:record.id,p_outcome:contactOutcome});
+        if(outcomeError||saved!==true)throw Error('Notes saved, but the Stage Two contact outcome could not be recorded. '+(outcomeError?.message||'Please retry.'));
+      }
+      if(stageTwo&&!contactOutcome){
         const {data:completed,error:completeError}=await supabase.rpc('aep_complete_signup',{
           p_client_id:record.client_id,p_cycle_year:aepIntake.cycleYear,p_athena_review_id:record.id
         });
@@ -844,7 +848,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       if(stageOne||stageTwo){
         window.dispatchEvent(new CustomEvent('mig:client-updated',{detail:{client_id:record.client_id,source:'athena-medicare'}}));
         busy=false;
-        location.hash=excluded?'#/medicare-clients':stageTwo?'#/medicare-clients':'#/aep-review-clients';
+        location.hash=excluded?'#/medicare-clients':stageTwo&&!contactOutcome?'#/medicare-clients':'#/aep-review-clients';
         return;
       }
       renderEditor(record.form_data||{});
