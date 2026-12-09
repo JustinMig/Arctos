@@ -165,13 +165,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const info = connected ? '' : note(pending);
 
   let aepClientLoadToken = 0;
-  function aepEligibilityDate(now = new Date()) {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now).map(p=>[p.type,p.value]));
-    const end = new Date(Number(parts.year),Number(parts.month)-1+4,1,12);
-    const lastDay = new Date(end.getFullYear(),end.getMonth()+1,0,12).getDate();
-    end.setDate(Math.min(Number(parts.day),lastDay));
-    return end;
-  }
   async function refreshAepClients() {
     if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) return;
     const counter = root.querySelector('[data-aep-review-client-count], [data-aep-intake-count]');
@@ -179,8 +172,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     if (!counter) return;
     const token = ++aepClientLoadToken;
     const current = () => !state.destroyed && counter.isConnected && token === aepClientLoadToken;
-    const year = medicareReviewYear();
-    const horizon = aepEligibilityDate();
     counter.textContent = '—';
     counter.setAttribute('aria-label','Loading client count');
     if (host) host.textContent = 'Loading clients…';
@@ -188,7 +179,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const loadClients = async () => {
         const rows = [], size = 250;
         for (let offset=0;;offset+=size) {
-          let q=supabase.from('clients').select('id,first_name,last_name,date_of_birth,products,status').order('last_name').order('first_name').order('id').range(offset,offset+size-1);
+          let q=supabase.from('clients').select('id,first_name,last_name,products,status').contains('products',['medicare']).order('last_name').order('first_name').order('id').range(offset,offset+size-1);
           if (!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())) {
             if (!repository.user?.id) throw new Error('Client access could not be verified.');
             q=q.eq('assigned_agent_id',repository.user.id);
@@ -201,11 +192,9 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
         }
         return rows;
       };
-      const [clients,completed]=await Promise.all([loadClients(),loadMedicareReviewClients(supabase)]);
+      const clients=await loadClients();
       if(!current())return;
-      if(year!==medicareReviewYear()){void refreshAepClients();return;}
-      const done=new Set(completed.map(c=>c.id));
-      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&!done.has(c.id)&&((Array.isArray(c.products)&&c.products.includes('medicare'))||ageFromBirthDate(c.date_of_birth,horizon)>=65));
+      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare'));
       counter.textContent=rows.length.toLocaleString('en-US');
       counter.setAttribute('aria-label',rows.length+' clients');
       if(host) {
