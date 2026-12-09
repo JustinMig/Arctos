@@ -168,13 +168,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     if (route === 'medicare-clients') {
       const year = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric'}).format(new Date());
       const reviewCard = (title, type, countAttribute) => '<div class="client-summary-card '+type+'" style="box-sizing:border-box;width:100%;height:86px;min-height:86px;grid-template-columns:minmax(0,1fr);grid-template-rows:20px 32px 14px;justify-items:center;align-content:center;text-align:center;row-gap:3px;padding:5px 6px"><strong '+countAttribute+' style="font-size:1.2rem;line-height:1;align-self:center" aria-label="0 clients">0</strong><strong style="font-size:.94rem;line-height:1.05;align-self:center;white-space:normal;overflow-wrap:anywhere">'+esc(title.slice(0,title.lastIndexOf(' ')))+'<br>'+esc(title.slice(title.lastIndexOf(' ')+1))+'</strong><span class="client-summary-label" style="font-size:.8rem;align-self:center">'+esc(year)+'</span></div>';
-      return '<div id="medicare-clients-summary">'+'<div class="client-summary-grid" style="width:100%;max-width:492px;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px;align-items:stretch">'+reviewCard('AEP Review Clients','is-medicare','data-aep-review-client-count')+reviewCard('AEP Review Non-clients','is-total','data-aep-review-non-client-count')+reviewCard('Medicare Clients Other','is-life','data-medicare-other-client-count')+'</div>'+`<section class="client-summary-grid" aria-label="Completed Medicare reviews" aria-live="polite"><button type="button" class="client-summary-card is-reviews" data-open-medicare-reviews aria-controls="client-medicare-review-list" aria-expanded="false" title="Open clients with the Medicare review checkbox checked"><span class="client-summary-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM8 14l3 3 5-6"/></svg></span><strong data-client-summary="reviews">—</strong><span class="client-summary-label" data-client-review-card-label>Medicare Reviews ${medicareReviewYear()}</span></button></section></div><section id="client-medicare-review-list" class="client-birthday-archive client-medicare-review-archive" aria-label="Completed Medicare reviews" hidden>
-    <header class="client-deceased-head"><div><h2 data-medicare-review-heading>Medicare Reviews</h2>
-      <p>Clients with the Medicare review checkbox checked on their Overview. The list and checkboxes start fresh each September 1.</p></div>
-      <button type="button" class="btn secondary" data-close-medicare-reviews>← Back to Medicare Clients</button>
-    </header>
-    <div id="client-medicare-review-results" aria-live="polite"></div>
-  </section>`;
+      return '<div class="client-summary-grid" style="width:100%;max-width:492px;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px;align-items:stretch">'+reviewCard('AEP Review Clients','is-medicare','data-aep-review-client-count')+reviewCard('AEP Review Non-clients','is-total','data-aep-review-non-client-count')+reviewCard('Medicare Clients Other','is-life','data-medicare-other-client-count')+reviewCard('Medicare Reviews Completed','is-total','data-medicare-reviews-completed-count')+'</div>';
     }
     if (route === 'personal-account-logins') return '<section class="panel-card dark-card"><p class="muted" role="status">Opening Personal Account Logins…</p></section>';
     if (route === 'life-quoter') return '<section class="panel-card dark-card"><h2>Rest Assured Quoter</h2><a class="btn secondary" href="https://raquoter.netlify.app/" target="_blank" rel="noopener noreferrer">Open Life Insurance Quoter ↗</a></section>';
@@ -234,10 +228,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       bindMedicareReviewArchive();
       // Start client enhancements while the user is searching, before they open the editor.
       if (ensureClientFeatures) void ensureClientFeatures().catch(error => console.error('Client features unavailable:', error));
-    }
-    if (route === 'medicare-clients') {
-      bindMedicareReviewArchive();
-      void refreshMedicareClientsReviewCount();
     }
     if (route === 'work') {
       const host=root.querySelector('#work-queue-host');
@@ -480,7 +470,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     });
   }
   function bindMedicareReviewArchive() {
-    const searchArea=root.querySelector(state.route==='medicare-clients'?'#medicare-clients-summary':'#client-active-search');
+    const searchArea=root.querySelector('#client-active-search');
     const close=root.querySelector('[data-close-medicare-reviews]');
     if(!searchArea||!close)return;
     state.reviews.open=false;state.reviews.token++;
@@ -502,37 +492,13 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       show(false);root.querySelector('[data-open-medicare-reviews]')?.focus();
     });
   }
-  let medicareClientsCountToken = 0;
-  async function refreshMedicareClientsReviewCount() {
-    if (state.destroyed || state.route !== 'medicare-clients') return;
-    const host = root.querySelector('#medicare-clients-summary');
-    const countNode = host?.querySelector('[data-client-summary="reviews"]');
-    const label = host?.querySelector('[data-client-review-card-label]');
-    if (!countNode || !label) return;
-    const token = ++medicareClientsCountToken;
-    const year = medicareReviewYear();
-    label.textContent = 'Medicare Reviews '+year;
-    try {
-      const {count,error} = await supabase.rpc('client_medicare_reviews_current_cycle', {}, {count:'exact',head:true});
-      if (!countNode.isConnected || token !== medicareClientsCountToken) return;
-      if (year !== medicareReviewYear()) { void refreshMedicareClientsReviewCount(); return; }
-      if (error) throw error;
-      countNode.textContent = Number(count || 0).toLocaleString('en-US');
-      countNode.removeAttribute('title');
-    } catch (error) {
-      if (countNode.isConnected && token === medicareClientsCountToken) {
-        countNode.textContent = '—';
-        countNode.title = error?.message || 'Medicare review count could not load.';
-      }
-    }
-  }
   async function loadMedicareReviews() {
     const r=state.reviews,token=++r.token,year=medicareReviewYear();
     r.year=year;r.loading=true;r.error='';r.rows=[];
     drawMedicareReviews();
     try {
       const rows=await loadMedicareReviewClients(supabase);
-      if(state.destroyed||!['clients','medicare-clients'].includes(state.route)||!r.open||token!==r.token)return;
+      if(state.destroyed||state.route!=='clients'||!r.open||token!==r.token)return;
       // Discard a response started before the September boundary.
       if(year!==medicareReviewYear()){void loadMedicareReviews();return;}
       r.rows=rows;
@@ -563,7 +529,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   function reviewCheckoffChanged() {
     void refreshTurning65?.();
     window.dispatchEvent(new CustomEvent('mig:client-review-changed'));
-    if(['clients','medicare-clients'].includes(state.route)&&state.reviews.open)void loadMedicareReviews();
+    if(state.route==='clients'&&state.reviews.open)void loadMedicareReviews();
   }
   // Mass Text selection matches the Campaigns checkbox workflow and persists
   // across searches and pages. The server revalidates every selected client.
@@ -2112,17 +2078,11 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const birthdayMonthPoll=setInterval(refreshBirthdayMonth,60_000);
   document.addEventListener('visibilitychange',refreshBirthdayMonth);
   const refreshReviewCycle=()=>{
-    if (state.route === 'medicare-clients') {
-      const label = root.querySelector('#medicare-clients-summary [data-client-review-card-label]');
-      if (label && label.textContent !== 'Medicare Reviews '+medicareReviewYear()) void refreshMedicareClientsReviewCount();
-    }
-    if(state.destroyed||!['clients','medicare-clients'].includes(state.route)||!state.reviews.open)return;
+    if(state.destroyed||state.route!=='clients'||!state.reviews.open)return;
     if(state.reviews.year!==medicareReviewYear())void loadMedicareReviews();
   };
   const reviewCyclePoll=setInterval(refreshReviewCycle,60_000);
   document.addEventListener('visibilitychange',refreshReviewCycle);
-  window.addEventListener('mig:client-review-changed',refreshMedicareClientsReviewCount);
-  document.addEventListener('visibilitychange',refreshMedicareClientsReviewCount);
   changeRoute();
   return { destroy() {
     state.destroyed = true;
@@ -2139,8 +2099,6 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     clearInterval(birthdayMonthPoll);
     clearInterval(reviewCyclePoll);
     document.removeEventListener('visibilitychange',refreshReviewCycle);
-    window.removeEventListener('mig:client-review-changed',refreshMedicareClientsReviewCount);
-    document.removeEventListener('visibilitychange',refreshMedicareClientsReviewCount);
     document.removeEventListener('visibilitychange',refreshBirthdayMonth);
     window.removeEventListener('mig:calendar-refresh-request', refreshVisibleCalendar);
     window.removeEventListener('mig:calendar-refreshed', applyCalendarRefresh);
