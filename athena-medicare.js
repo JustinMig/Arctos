@@ -331,8 +331,8 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
     ++epoch;
     host.innerHTML = '<div class="at-app">' + hero('A dedicated workspace for thoughtful Medicare conversations, from first enrollment to annual review.') +
       '<div class="at-home-grid">' +
-      '<button class="at-start-card" type="button" data-at-new="new_intake"><span class="at-card-num">01 / NEW</span><strong>New Medicare intake</strong><small>Build a client profile, confirm eligibility and record plan recommendations.</small><span class="at-card-link">Start intake →</span></button>' +
-      '<button class="at-start-card" type="button" data-at-new="annual_review"><span class="at-card-num">02 / EXISTING</span><strong>Annual Medicare review</strong><small>Link an existing CRM client, identify changes and document next steps.</small><span class="at-card-link">Start review →</span></button>' +
+      '<button class="at-start-card" type="button" data-at-new="new_intake"><span class="at-card-num">01 / NEW</span><strong>New Medicare intake</strong><span class="at-card-link">Start intake →</span></button>' +
+      '<button class="at-start-card" type="button" data-at-new="annual_review"><span class="at-card-num">02 / EXISTING</span><strong>Annual Medicare review</strong><span class="at-card-link">Start review →</span></button>' +
       '</div>' +
       '<div data-at-recovery-link hidden><button type="button" class="at-btn at-btn-soft" data-at-resume-local>Resume unsaved draft</button></div>' +
       '<div class="at-security-line"><strong>Private by design.</strong> Your records stay in this CRM under your existing access permissions. Never enter card CVVs, payment-card numbers or Social Security numbers in notes.</div></div>';
