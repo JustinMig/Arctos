@@ -70,7 +70,73 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   const initialCalendarKey = calendarMonthKey(new Date(now.getFullYear(), now.getMonth(), 1, 12));
   const initialCalendarCache = readCalendarSession(initialCalendarKey);
-  let refreshTurning65;
+  let refreshTurning65, refreshMedicareAgeList;
+  function bindMedicareAgeList() {
+    const host = root.querySelector('#client-active-search');
+    const panel = document.createElement('details');
+    panel.className = 'panel-card';
+    panel.innerHTML = `<summary><strong>Medicare status &amp; age 65+</strong></summary>
+      <label class="field"><span>Show clients</span><select>
+        <option value="missing">Age 65+ · Medicare unchecked</option>
+        <option value="senior">All clients age 65+</option>
+        <option value="marked">Medicare checked · any age</option>
+      </select></label>
+      <p role="status"></p><div class="client-birthday-list"></div>`;
+    host.prepend(panel);
+    const select = panel.querySelector('select');
+    const status = panel.querySelector('[role="status"]');
+    const list = panel.querySelector('.client-birthday-list');
+    let clients = [];
+    let generation = 0;
+    function draw() {
+      const rows = clients.filter(c => select.value === 'marked' ? c.marked
+        : c.age >= 65 && (select.value === 'senior' || !c.marked));
+      status.textContent = rows.length + (rows.length === 1 ? ' client' : ' clients');
+      list.innerHTML = rows.map(c => `<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-client-id="${esc(c.id)}">
+        <span class="birthday-client-name"><strong>${esc([c.first_name,c.last_name].filter(Boolean).join(' '))}</strong>
+        <small>${c.age === null ? 'Age unknown' : 'Age ' + c.age} · Medicare ${c.marked ? 'checked' : 'unchecked'}</small></span></button></div>`).join('');
+    }
+    async function refresh() {
+      const token = ++generation;
+      if (!panel.open || !panel.isConnected) return;
+      clients = [];
+      list.replaceChildren();
+      select.disabled = true;
+      status.textContent = 'Loading clients…';
+      try {
+        const rows = [];
+        const size = 250;
+        for (let offset = 0; ; offset += size) {
+          const {data,error} = await supabase.from('clients')
+            .select('id,first_name,last_name,date_of_birth,products,status')
+            .order('last_name').order('first_name').order('id').range(offset,offset+size-1);
+          if (token !== generation || !panel.isConnected) return;
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length < size) break;
+        }
+        const [month, day, year] = centralDay.format(new Date()).split('/').map(Number);
+        const today = new Date(year, month - 1, day, 12);
+        clients = rows.filter(c => c.status !== 'deceased').map(c => ({
+          ...c, age:ageFromBirthDate(c.date_of_birth,today), marked:(c.products || []).includes('medicare')
+        }));
+        select.disabled = false;
+        draw();
+      } catch (e) {
+        if (token !== generation || !panel.isConnected) return;
+        status.textContent = e.message || 'Could not load clients.';
+        list.innerHTML = '<button type="button" class="btn secondary" data-retry>Try again</button>';
+      }
+    }
+    select.onchange = draw;
+    list.onclick = event => {
+      const button = event.target.closest('button');
+      if (button?.dataset.clientId) openClient(button.dataset.clientId);
+      else if (button?.hasAttribute('data-retry')) void refresh();
+    };
+    panel.ontoggle = refresh;
+    return refresh;
+  }
 
   const state = {
     route: 'dashboard', month: new Date(now.getFullYear(), now.getMonth(), 1, 12),
@@ -458,6 +524,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       bindSearch();
       bindDeceasedArchive();
       bindBirthdayArchive();
+      refreshMedicareAgeList = bindMedicareAgeList();
       refreshTurning65 = bindTurning65(root, supabase, openClient);
       bindMedicareReviewArchive();
       // Start client enhancements while the user is searching, before they open the editor.
@@ -984,6 +1051,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       if (state.massText.mode || isDeceased || (record && !row)) drawResults();
       else if (row && record) row.innerHTML = clientResultContent(record);
     }
+    void refreshMedicareAgeList?.();
     if (state.archive.open) void loadDeceasedClients(false);
     if (state.birthdays.open) void loadBirthdays();
     void refreshTurning65?.();
@@ -2344,7 +2412,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const refreshBirthdayMonth=()=>{
     bills.tick();
     const day = centralDay.format(new Date());
-    if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); void refreshAepClients(); }
+    if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); void refreshMedicareAgeList?.(); void refreshAepClients(); }
     if(state.destroyed||state.route!=='clients'||!state.birthdays.open)return;
     const newMonth=birthdayMonth();
     if(state.birthdays.month!==newMonth){
