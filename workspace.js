@@ -37,7 +37,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   let athenaFeature = null, athenaModule = null;
   async function athenaMedicare() {
-    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=direct-completion-1')
+    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=unfinished-saved-reviews-1')
       .then(({ createAthenaMedicareFeature }) => {
         athenaFeature = createAthenaMedicareFeature({openClientAppointment:openAthenaAppointment});
         return athenaFeature;
