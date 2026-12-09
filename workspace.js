@@ -227,6 +227,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const advanced=new Set(progress.filter(p=>p.stage==='signup'||p.stage==='completed'||p.stage==='excluded').map(p=>p.client_id));
       const eligible=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&Array.isArray(c.products)&&c.products.includes('medicare'));
       const signup=new Map(progress.filter(p=>p.stage==='signup').map(p=>[p.client_id,p.athena_review_id]));
+      const signupProgress=new Map(progress.filter(p=>p.stage==='signup').map(p=>[p.client_id,p]));
       const completed=new Set(progress.filter(p=>p.stage==='completed').map(p=>p.client_id));
       const completedRows=eligible.filter(c=>completed.has(c.id));
       const excluded=new Set(progress.filter(p=>p.stage==='excluded').map(p=>p.client_id));
@@ -240,7 +241,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       counter.setAttribute('aria-label',count+' clients');
       if(signupCounter){signupCounter.textContent=signupRows.length.toLocaleString('en-US');signupCounter.setAttribute('aria-label',signupRows.length+' clients');}
       if(signupHost){
-        signupHost.innerHTML=signupRows.length?'<div class="client-birthday-list">'+signupRows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-signup-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
+        signupHost.innerHTML=signupRows.length?'<div class="client-birthday-list">'+signupRows.map(c=>{const outcome=signupProgress.get(c.id)?.contact_outcome;return '<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-signup-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span>'+(outcome?'<span style="font-size:.82rem;font-weight:600;text-align:right;max-width:48%;white-space:normal;overflow-wrap:anywhere">'+esc(outcome)+'</span>':'')+'<span class="birthday-arrow" aria-hidden="true">›</span></button></div>';}).join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
         signupHost.querySelectorAll('[data-aep-signup-client]').forEach(button=>button.onclick=()=>{
           const id=button.dataset.aepSignupClient,reviewId=signup.get(id);
           if(!reviewId){alert('The saved intake could not be found.');return;}
