@@ -166,7 +166,7 @@ function ensureClientStats(panel) {
   grid.dataset.clientSummaryGrid = 'true';
   grid.setAttribute('aria-label','Client totals');
   grid.setAttribute('aria-live','polite');
-  grid.innerHTML = [statCard('total','Total Clients'),statCard('medicare','Medicare Clients'),statCard('life','Life Clients'),statCard('deceased','Deceased Clients'),statCard('birthdays','Birthdays'),statCard('turning','Turning 65'),statCard('reviews','Medicare Reviews')].join('');
+  grid.innerHTML = [statCard('total','Total Clients'),statCard('medicare','Medicare Clients'),statCard('life','Life Clients'),statCard('deceased','Deceased Clients'),statCard('birthdays','Birthdays'),statCard('turning','Turning 65')].join('');
   panel.before(grid);
   void refreshClientStats(grid);
 }
