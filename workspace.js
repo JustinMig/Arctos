@@ -230,7 +230,16 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       const completed=new Set(progress.filter(p=>p.stage==='completed').map(p=>p.client_id));
       const completedRows=eligible.filter(c=>completed.has(c.id));
       if(completedCounter){completedCounter.textContent=completedRows.length.toLocaleString('en-US');completedCounter.setAttribute('aria-label',completedRows.length+' clients');}
-      if(completedHost)completedHost.innerHTML=completedRows.length?'<div class="client-birthday-list">'+completedRows.map(c=>'<div class="client-birthday-row"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span></div>').join('')+'</div>':'<p>No completed reviews yet.</p>';
+      if(completedHost){
+        completedHost.innerHTML=completedRows.length?'<div class="client-birthday-list">'+completedRows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-completed-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p>No completed reviews yet.</p>';
+        completedHost.querySelectorAll('[data-aep-completed-client]').forEach(button=>button.onclick=()=>{
+          const id=button.dataset.aepCompletedClient;
+          if(!id)return;
+          const dialog=completedHost.closest('dialog');
+          if(dialog?.open)dialog.close();
+          openClient(id);
+        });
+      }
       const rows=eligible.filter(c=>!advanced.has(c.id));
       const signupRows=eligible.filter(c=>signup.has(c.id));
       const count=state.route==='medicare-clients'?rows.length+signupRows.length:rows.length;
