@@ -334,38 +334,20 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
       '<button class="at-start-card" type="button" data-at-new="new_intake"><span class="at-card-num">01 / NEW</span><strong>New Medicare intake</strong><small>Build a client profile, confirm eligibility and record plan recommendations.</small><span class="at-card-link">Start intake →</span></button>' +
       '<button class="at-start-card" type="button" data-at-new="annual_review"><span class="at-card-num">02 / EXISTING</span><strong>Annual Medicare review</strong><small>Link an existing CRM client, identify changes and document next steps.</small><span class="at-card-link">Start review →</span></button>' +
       '</div>' +
-      '<section class="at-unfinished-home" aria-label="Unfinished client reviews"><div class="at-unfinished-head"><strong>Unfinished Client Reviews</strong><small>Pick up an unfinished review only when you choose to.</small></div><div data-at-unfinished-list><p class="at-helper">Checking unfinished reviews…</p></div></section>' +
+      '<div data-at-recovery-link hidden><button type="button" class="at-btn at-btn-soft" data-at-resume-local>Resume unsaved draft</button></div>' +
       '<div class="at-security-line"><strong>Private by design.</strong> Your records stay in this CRM under your existing access permissions. Never enter card CVVs, payment-card numbers or Social Security numbers in notes.</div></div>';
     void loadUnfinishedHome();
   }
   async function loadUnfinishedHome(){
-    const container=host?.querySelector('[data-at-unfinished-list]');
+    const container=host?.querySelector('[data-at-recovery-link]');
     if(!container)return;
     const request=epoch;
     try{
       const uid=await recoveryUser();
-      const [local,remote]=await Promise.all([
-        uid?readAthenaRecoveryDraft(uid).catch(()=>null):Promise.resolve(null),
-        supabase.from(TABLE).select('id,full_name,review_kind,workflow_status,updated_at')
-          .neq('workflow_status','completed').order('updated_at',{ascending:false}).limit(100)
-      ]);
-      if(request!==epoch||mode!=='home'||!container.isConnected)return;
-      if(remote.error)throw remote.error;
-      const seen=new Set();
-      const rows=[];
-      if(local){
-        const name=[local.data?.first_name,local.data?.last_name].filter(Boolean).join(' ')||'Unfinished client review';
-        rows.push('<div class="at-unfinished-item"><div><strong>'+esc(name)+'</strong><small>Unsaved changes on this device · '+esc(local.saved_at?new Date(local.saved_at).toLocaleString('en-US'):'Recent')+'</small></div><button type="button" class="at-btn at-btn-primary" data-at-resume-local>Resume</button><button type="button" class="at-btn at-btn-delete" data-at-delete-local>Delete</button></div>');
-        if(local.record_id)seen.add(local.record_id);
-      }
-      for(const row of remote.data||[]){
-        if(seen.has(row.id))continue;
-        rows.push('<div class="at-unfinished-item"><div><strong>'+esc(row.full_name||'Unnamed client')+'</strong><small>'+esc(row.review_kind==='annual_review'?'Annual Medicare review':'New Medicare intake')+' · '+esc(new Date(row.updated_at).toLocaleDateString('en-US'))+'</small></div><button type="button" class="at-btn at-btn-soft" data-at-open="'+esc(row.id)+'">Continue</button><button type="button" class="at-btn at-btn-delete" data-at-delete="'+esc(row.id)+'" data-at-name="'+esc(row.full_name||'this client')+'" data-at-updated="'+esc(row.updated_at)+'">Delete</button></div>');
-      }
-      container.innerHTML=rows.length?'<div class="at-unfinished-grid">'+rows.join('')+'</div>':'<p class="at-helper">No unfinished client reviews. Start a new intake or annual review above.</p>';
+      const draft=uid?await readAthenaRecoveryDraft(uid):null;
+      if(request===epoch&&mode==='home'&&container.isConnected)container.hidden=!draft;
     }catch(error){
-      if(request===epoch&&mode==='home'&&container.isConnected)
-        container.textContent='Could not load unfinished reviews: '+(error.message||'Please retry.');
+      console.warn('Could not check for a local recovery draft:',error);
     }
   }
   function clientPicker() {
@@ -1186,7 +1168,7 @@ export function createAthenaMedicareFeature({openClientAppointment}={}) {
         if(validAepIntake(stageContext,handoff)&&/^[0-9a-f-]{36}$/i.test(stageContext.reviewId||''))void openSaved(stageContext.reviewId,stageContext);
       }else void openHandoffClient(node,handoff,stageContext);
     }
-    // Stay on the Athena home screen; unfinished reviews are listed for explicit selection.
+    // Stay on the Athena home screen; offer local recovery only if a draft exists.
   }
   function onToggle(event){
     if(!event.target.matches('[data-at-step]') || !event.target.open)return;
