@@ -164,12 +164,68 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const money = v => typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—';
   const info = connected ? '' : note(pending);
 
+  let aepClientLoadToken = 0;
+  function aepEligibilityDate(now = new Date()) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now).map(p=>[p.type,p.value]));
+    const end = new Date(Number(parts.year),Number(parts.month)-1+4,1,12);
+    const lastDay = new Date(end.getFullYear(),end.getMonth()+1,0,12).getDate();
+    end.setDate(Math.min(Number(parts.day),lastDay));
+    return end;
+  }
+  async function refreshAepClients() {
+    if (state.destroyed || !connected || !['medicare-clients','aep-review-clients'].includes(state.route)) return;
+    const counter = root.querySelector('[data-aep-review-client-count], [data-aep-intake-count]');
+    const host = root.querySelector('[data-aep-intake-list]');
+    if (!counter) return;
+    const token = ++aepClientLoadToken;
+    const current = () => !state.destroyed && counter.isConnected && token === aepClientLoadToken;
+    const year = medicareReviewYear();
+    const horizon = aepEligibilityDate();
+    counter.textContent = '—';
+    counter.setAttribute('aria-label','Loading client count');
+    if (host) host.textContent = 'Loading clients…';
+    try {
+      const loadClients = async () => {
+        const rows = [], size = 250;
+        for (let offset=0;;offset+=size) {
+          let q=supabase.from('clients').select('id,first_name,last_name,date_of_birth,products,status').order('last_name').order('first_name').order('id').range(offset,offset+size-1);
+          if (!['owner','admin'].includes(String(repository.profile?.role||'').toLowerCase())) {
+            if (!repository.user?.id) throw new Error('Client access could not be verified.');
+            q=q.eq('assigned_agent_id',repository.user.id);
+          }
+          const {data,error}=await q;
+          if(error)throw error;
+          rows.push(...(data||[]));
+          if((data||[]).length<size)break;
+          if(!current())return [];
+        }
+        return rows;
+      };
+      const [clients,completed]=await Promise.all([loadClients(),loadMedicareReviewClients(supabase)]);
+      if(!current())return;
+      if(year!==medicareReviewYear()){void refreshAepClients();return;}
+      const done=new Set(completed.map(c=>c.id));
+      const rows=clients.filter(c=>String(c.status||'').toLowerCase()!=='deceased'&&!done.has(c.id)&&((Array.isArray(c.products)&&c.products.includes('medicare'))||ageFromBirthDate(c.date_of_birth,horizon)>=65));
+      counter.textContent=rows.length.toLocaleString('en-US');
+      counter.setAttribute('aria-label',rows.length+' clients');
+      if(host) {
+        host.innerHTML=rows.length?'<div class="client-birthday-list">'+rows.map(c=>'<div class="client-birthday-row"><button type="button" class="client-birthday-client" data-aep-open-client="'+esc(c.id)+'"><span class="birthday-client-name"><strong>'+esc([c.first_name,c.last_name].filter(Boolean).join(' ')||'Client')+'</strong></span><span class="birthday-arrow" aria-hidden="true">›</span></button></div>').join('')+'</div>':'<p style="margin:0">No clients assigned yet.</p>';
+        host.querySelectorAll('[data-aep-open-client]').forEach(button=>button.onclick=()=>openClient(button.dataset.aepOpenClient));
+      }
+    } catch(error) {
+      if(!current())return;
+      counter.textContent='—';
+      counter.setAttribute('aria-label','Client count unavailable');
+      if(host){host.textContent='Could not load clients. ';const retry=document.createElement('button');retry.type='button';retry.className='btn secondary';retry.textContent='Try again';retry.onclick=()=>void refreshAepClients();host.append(retry);}
+      console.error('AEP client list unavailable:',error);
+    }
+  }
   function pageBody(route) {
     if (route === 'aep-review-clients' || route === 'aep-review-non-clients' || route === 'medicare-clients-other') {
       const nonClients = route === 'aep-review-non-clients';
       const otherClients = route === 'medicare-clients-other';
       const heading = otherClients ? 'Medicare Clients Other' : nonClients ? 'AEP Review Non-clients' : 'AEP Review Clients';
-      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p style="margin:0 0 4px;color:#243c4d;font-weight:600">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><p style="margin-bottom:0;color:#243c4d;font-weight:600">No clients assigned yet.</p></section>';
+      const stage = (number,title,attribute) => '<section class="panel-card dark-card" style="min-width:0;background:'+(number===1?'#eef6fb':'#faeeee')+';border-color:'+(number===1?'#cbdde8':'#e7c8cb')+';color:#243c4d"><header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><p style="margin:0 0 4px;color:#243c4d;font-weight:600">Stage '+number+'</p><h2 style="margin:0">'+esc(title)+'</h2></div><strong '+attribute+' aria-label="0 clients" style="font-size:1.2rem">0</strong></header><div '+(attribute==='data-aep-intake-count'?'data-aep-intake-list aria-live="polite"':'')+' style="margin-top:12px;color:#243c4d;font-weight:600">No clients assigned yet.</div></section>';
       return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">'+esc(heading)+'</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;align-items:stretch">'+stage(1,'Client Intake / Update',otherClients?'data-medicare-other-intake-count':nonClients?'data-aep-non-client-intake-count':'data-aep-intake-count')+stage(2,'Client Sign Up',otherClients?'data-medicare-other-signup-count':nonClients?'data-aep-non-client-signup-count':'data-aep-signup-count')+'</div>';
     }
     if (route === 'medicare-clients') {
@@ -236,6 +292,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       // Start client enhancements while the user is searching, before they open the editor.
       if (ensureClientFeatures) void ensureClientFeatures().catch(error => console.error('Client features unavailable:', error));
     }
+    if (route === 'medicare-clients' || route === 'aep-review-clients') void refreshAepClients();
     if (route === 'work') {
       const host=root.querySelector('#work-queue-host');
       workQueue().then(feature=>{if(host.isConnected&&!state.destroyed)feature.mount(host);})
@@ -751,6 +808,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     if (state.birthdays.open) void loadBirthdays();
     void refreshTurning65?.();
     if (state.reviews.open) void loadMedicareReviews();
+    void refreshAepClients();
   }
   function wireTabs(node) {
     const form=node.querySelector('form.client-form');
@@ -2073,7 +2131,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   const refreshBirthdayMonth=()=>{
     bills.tick();
     const day = centralDay.format(new Date());
-    if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); void refreshMedicareAgeList?.(); }
+    if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); void refreshMedicareAgeList?.(); void refreshAepClients(); }
     if(state.destroyed||state.route!=='clients'||!state.birthdays.open)return;
     const newMonth=birthdayMonth();
     if(state.birthdays.month!==newMonth){
@@ -2089,6 +2147,9 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     if(state.reviews.year!==medicareReviewYear())void loadMedicareReviews();
   };
   const reviewCyclePoll=setInterval(refreshReviewCycle,60_000);
+  const aepRefreshOnVisible=()=>{if(document.visibilityState==='visible')void refreshAepClients();};
+  window.addEventListener('mig:client-review-changed',refreshAepClients);
+  document.addEventListener('visibilitychange',aepRefreshOnVisible);
   document.addEventListener('visibilitychange',refreshReviewCycle);
   changeRoute();
   return { destroy() {
@@ -2106,6 +2167,8 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     clearInterval(birthdayMonthPoll);
     clearInterval(reviewCyclePoll);
     document.removeEventListener('visibilitychange',refreshReviewCycle);
+    window.removeEventListener('mig:client-review-changed',refreshAepClients);
+    document.removeEventListener('visibilitychange',aepRefreshOnVisible);
     document.removeEventListener('visibilitychange',refreshBirthdayMonth);
     window.removeEventListener('mig:calendar-refresh-request', refreshVisibleCalendar);
     window.removeEventListener('mig:calendar-refreshed', applyCalendarRefresh);
