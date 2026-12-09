@@ -37,7 +37,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
   }
   let athenaFeature = null, athenaModule = null;
   async function athenaMedicare() {
-    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=unfinished-saved-reviews-1')
+    if (!athenaModule) athenaModule = import('./athena-medicare.js?v=office-stage-two-1')
       .then(({ createAthenaMedicareFeature }) => {
         athenaFeature = createAthenaMedicareFeature({openClientAppointment:openAthenaAppointment});
         return athenaFeature;
@@ -430,6 +430,39 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       console.error('Completed reviews unavailable:',error);
     }
   }
+  async function refreshOfficeStageTwoPage(){
+    const host=root.querySelector('[data-office-stage-two-list]');
+    if(!host||state.destroyed||state.route!=='medicare-stage-two-intake')return;
+    if(!connected||!repository.user?.id){host.textContent='Sign in to view your assigned reviews.';return;}
+    const token=++aepClientLoadToken,agentId=repository.user.id;
+    const current=()=>host.isConnected&&!state.destroyed&&state.route==='medicare-stage-two-intake'&&token===aepClientLoadToken;
+    host.textContent='Loading assigned reviews…';
+    try{
+      const rows=[],size=250;
+      for(let offset=0;;offset+=size){
+        const {data,error}=await supabase.from('athena_medicare_reviews').select('id,client_id,full_name,review_kind,workflow_status,office_stage_two_at').not('office_stage_two_at','is',null).neq('workflow_status','completed').order('office_stage_two_at',{ascending:false}).order('id').range(offset,offset+size-1);
+        if(error)throw error;if(!current())return;
+        rows.push(...(data||[]));if((data||[]).length<size)break;
+      }
+      const assigned=new Set(),ids=[...new Set(rows.map(r=>r.client_id))];
+      for(let offset=0;offset<ids.length;offset+=100){
+        const {data,error}=await supabase.from('clients').select('id,status').in('id',ids.slice(offset,offset+100)).eq('assigned_agent_id',agentId);
+        if(error)throw error;if(!current())return;
+        for(const c of data||[])if(String(c.status||'').toLowerCase()!=='deceased')assigned.add(c.id);
+      }
+      const list=rows.filter(r=>assigned.has(r.client_id));
+      if(!current())return;
+      host.innerHTML='<p class="muted">'+list.length+' pending Medicare intake'+(list.length===1?'':'s')+' assigned to you.</p>'+(list.length?'<div class="at-saved-list">'+list.map(r=>'<section class="panel-card dark-card" style="margin-top:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.full_name||'Client')+'</strong><p class="muted">'+esc(r.review_kind==='new_intake'?'New Medicare Intake':'Annual Medicare Review')+' · Sent '+esc(new Date(r.office_stage_two_at).toLocaleDateString('en-US'))+'</p></div><button type="button" class="btn secondary" data-office-stage-open="'+esc(r.id)+'">Open Review</button></div></section>').join('')+'</div>':'<p>No Stage Two Medicare Intakes yet.</p>');
+      host.querySelectorAll('[data-office-stage-open]').forEach(button=>button.onclick=()=>{
+        const review=list.find(r=>r.id===button.dataset.officeStageOpen);if(!review||!current())return;
+        try{sessionStorage.setItem('arctos:athena-review-client',JSON.stringify({source:'office-stage-two',clientId:review.client_id,reviewId:review.id}));location.hash='#/athena-medicare';}catch{alert('Could not open the saved review. Please try again.');}
+      });
+    }catch(error){
+      if(!current())return;host.textContent='Could not load Stage Two Medicare Intakes. ';
+      const retry=document.createElement('button');retry.type='button';retry.className='btn secondary';retry.textContent='Try again';retry.onclick=()=>void refreshOfficeStageTwoPage();host.append(retry);
+      console.error('Office Stage Two reviews unavailable:',error);
+    }
+  }
   async function refreshExcludedReviewPage(){
     const host=root.querySelector('[data-aep-excluded-list]');
     if(!host||state.destroyed||state.route!=='medicare-no-review-needed')return;
@@ -478,7 +511,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
     }
   }
   function pageBody(route) {
-    if(route==='medicare-stage-two-intake')return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Stage Two Medicare Intake</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><section class="panel-card dark-card"><p class="muted">Stage Two Medicare Intake has not been configured yet.</p></section>';
+    if(route==='medicare-stage-two-intake')return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Stage Two Medicare Intake</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><section class="panel-card dark-card" data-office-stage-two-list aria-live="polite">Loading reviews…</section>';
     if(route==='medicare-no-review-needed')return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">No Review Needed or Do Not Contact — '+esc(aepClientCycleYear())+'</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div data-aep-excluded-list aria-live="polite">Loading clients…</div>';
     if(route==='medicare-reviews-completed')return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Medicare Reviews Completed — '+esc(aepClientCycleYear())+'</h2><a class="btn secondary" href="#/medicare-clients">← Back to Medicare Clients</a></div><div data-aep-completed-list aria-live="polite">Loading clients…</div>';
     if (route === 'aep-review-clients' || route === 'aep-review-non-clients') {
@@ -550,6 +583,7 @@ export function createWorkspace(root, repository = disconnectedRepository, { ens
       // Start client enhancements while the user is searching, before they open the editor.
       if (ensureClientFeatures) void ensureClientFeatures().catch(error => console.error('Client features unavailable:', error));
     }
+    if(route==='medicare-stage-two-intake')void refreshOfficeStageTwoPage();
     if(route==='medicare-reviews-completed')void refreshCompletedReviewPage();
     if(route==='medicare-no-review-needed')void refreshExcludedReviewPage();
     if (route === 'medicare-clients' || route === 'aep-review-clients' || route === 'aep-review-non-clients') void refreshAepClients();
