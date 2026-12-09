@@ -6,3 +6,11 @@
   color:#111827!important;
 }
 .client-form .product-choices label{font-weight:700}
+
+/* The dark four-choice client status card uses white labels in every state. */
+.client-form .product-choices.client-product-status-box label,
+.client-form .product-choices.client-product-status-box label span,
+.client-form .client-product-status-box label,
+.client-form .client-product-status-box label span{
+  color:#fff!important;
+}
