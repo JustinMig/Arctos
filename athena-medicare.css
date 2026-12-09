@@ -13,7 +13,7 @@
 #athena-medicare-host .at-hero-mark{height:65px;width:65px;border-radius:18px;display:grid;place-items:center;border:1px solid #9acac777;color:white;font-size:27px;font-weight:900;background:#ffffff16;flex:none}
 #athena-medicare-host .at-hero-mark span{font-size:13px;color:#aed9d8;position:relative;top:-8px}
 #athena-medicare-host .at-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-#athena-medicare-host .at-start-card{display:flex;flex-direction:column;align-items:start;gap:15px;text-align:left;background:#fff;border:1px solid #cddde6;border-radius:17px;padding:27px;min-height:206px;box-shadow:0 2px 10px #0e304015;transition:transform .14s,border-color .14s,box-shadow .14s}
+#athena-medicare-host .at-start-card{display:flex;flex-direction:column;align-items:start;justify-content:center;gap:7px;text-align:left;background:#fff;border:1px solid #cddde6;border-radius:17px;padding:14px 18px;min-height:108px;box-shadow:0 2px 10px #0e304015;transition:transform .14s,border-color .14s,box-shadow .14s}
 #athena-medicare-host .at-start-card:hover{border-color:#3a8290;transform:translateY(-2px);box-shadow:0 8px 20px #113d5020}
 #athena-medicare-host .at-start-card strong{font-size:22px;color:#153c53;line-height:1.2}
 #athena-medicare-host .at-start-card small{font-size:13px;color:#597487;line-height:1.55;max-width:420px}
@@ -143,7 +143,7 @@
  #athena-medicare-host .at-hero-mark{height:43px;width:43px;border-radius:11px;font-size:21px}
  #athena-medicare-host .at-home-grid{grid-template-columns:1fr}
  #athena-medicare-host .at-start-card-wide{grid-column:auto}
- #athena-medicare-host .at-start-card{padding:21px;min-height:168px}
+ #athena-medicare-host .at-start-card{padding:12px 15px;min-height:96px}
  #athena-medicare-host .at-toolbar,#athena-medicare-host .at-toolbar-right{align-items:stretch}
  #athena-medicare-host .at-toolbar{display:grid;grid-template-columns:1fr}
  #athena-medicare-host .at-toolbar-right{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
