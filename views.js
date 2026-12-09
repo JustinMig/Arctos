@@ -228,8 +228,8 @@ export function navigationMarkup(route) {
     '<div class="nav-children" id="nav-children-more"'+(moreActive?'':' hidden')+'>'+moreChildren+'</div></div>';
   return direct('dashboard','Home','home')+
     direct('clients','Clients')+
-    group('medicare','Medicare','athena-medicare','medicare',medicareActive,
-      navLink('athena-medicare','Medicare Workspace',route)+navLink('medicare-clients','Medicare Clients',route))+
+    group('medicare','Medicare','medicare-clients','medicare',medicareActive,
+      navLink('medicare-clients','Medicare Clients',route))+
     group('work','Work','work','work',workActive,
       navLink('work','Work Queue',route)+navAction('notes','Notes')+navAction('leads','Leads')+navLink('campaigns','Campaigns',route)+
       '<a class="nav-child" href="#/dashboard">Today & Follow-ups</a>')+
