@@ -219,7 +219,7 @@ export function navigationMarkup(route) {
   };
   // Keep the five daily shortcuts in the persistent toolbar; other
   // administration and reporting destinations remain under More.
-  const moreChildren=navLink('life-quoter','Life Insurance Quoter',route)+navLink('carriers','Carriers',route)+navLink('personal-account-logins','Personal Account Logins',route)+navLink('agents','Agents & Admin',route)+
+  const moreChildren='<a class="nav-child" href="https://raquoter.netlify.app/" target="_blank" rel="noopener noreferrer">Life Insurance Quoter</a>'+navLink('carriers','Carriers',route)+navLink('personal-account-logins','Personal Account Logins',route)+navLink('agents','Agents & Admin',route)+
     navAction('commissions','Commissions');
   const more='<div class="nav-section nav-section-more" data-nav-section="more">' +
     '<button type="button" class="nav-primary nav-more-trigger'+(moreActive?' active':'')+
