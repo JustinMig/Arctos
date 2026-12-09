@@ -142,7 +142,8 @@ export const mhRepository = {
       email: clean(record.email), phone: clean(record.phone), address1: clean(record.address), city: clean(record.city), county: clean(record.county), state: clean(record.state), zip_code: clean(record.zip),
       drivers_license_number: null, drivers_license_expiration: clean(record.license_expiration), drivers_license_state: clean(record.license_state), spouse: clean(record.spouse), products, notes: clean(record.notes)
     };
-    if (typeof record.needs_aep_medicare_review === 'boolean') clientPayload.needs_aep_medicare_review = record.needs_aep_medicare_review;
+    if (products.includes('medicare')) clientPayload.needs_aep_medicare_review = false;
+    else if (typeof record.needs_aep_medicare_review === 'boolean') clientPayload.needs_aep_medicare_review = record.needs_aep_medicare_review;
     // These belong to the same client row. Save them in the version-checked
     // write instead of two additional sequential updates by the enhancers.
     for (const key of ['height_feet','height_inches','weight_lbs','smoker','veteran','doctors_section_notes'])
