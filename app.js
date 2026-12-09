@@ -116,16 +116,40 @@ async function openWorkspace() {
     // login page still points to the removed chunk. Recover with one fresh load.
     const message=String(error?.message || error || '');
     const missingChunk=/dynamically imported module|Failed to fetch|Importing a module script failed|ChunkLoadError/i.test(message);
-    if(missingChunk && sessionStorage.getItem('arctos:chunk-reload')!=='1'){
-      sessionStorage.setItem('arctos:chunk-reload','1');
-      location.reload();
-      return new Promise(()=>{});
+    if (missingChunk) {
+      const fresh = new URL(location.href);
+      const refreshKey = '_arctos_refresh';
+      let recentRetry = false;
+      try {
+        recentRetry = Date.now() - Number(sessionStorage.getItem('arctos:chunk-refresh-at') || 0) < 30000;
+      } catch {}
+      if (!fresh.searchParams.has(refreshKey) && !recentRetry) {
+        try { sessionStorage.setItem('arctos:chunk-refresh-at', String(Date.now())); } catch {}
+        // A plain reload can reuse the document that references a removed
+        // deployment chunk. Request a fresh document URL exactly once.
+        fresh.searchParams.set(refreshKey, String(Date.now()));
+        location.replace(fresh.href);
+        return new Promise(()=>{});
+      }
+      throw new Error('Arctos could not download its updated workspace. Reopen Arctos or sign in again to retry.');
     }
     throw error;
   }
   const { startWorkspace } = workspace;
   root.inert = true;
-  try { await startWorkspace(); workspaceStarted = true; sessionStorage.removeItem('arctos:chunk-reload'); }
+  try {
+    await startWorkspace();
+    workspaceStarted = true;
+    try {
+      sessionStorage.removeItem('arctos:chunk-reload');
+      sessionStorage.removeItem('arctos:chunk-refresh-at');
+    } catch {}
+    const fresh = new URL(location.href);
+    if (fresh.searchParams.has('_arctos_refresh')) {
+      fresh.searchParams.delete('_arctos_refresh');
+      history.replaceState(null, '', fresh.pathname + fresh.search + fresh.hash);
+    }
+  }
   finally { root.inert = false; }
 }
 supabase.auth.onAuthStateChange((event, session) => {
