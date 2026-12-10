@@ -143,7 +143,10 @@ export function dailyDashboardMarkup(events = [], loaded = false, date = new Dat
     metric('Today',todays.length,'Active appointments','today') +
     metric('Follow-ups',followups.length,'Need rescheduling','followups') +
     metric('Coming up',upcoming.length,'Later this month','upcoming') +
-    '<button type="button" class="daily-stat daily-stat-bills" data-open-bills><span>Bills</span><strong>—</strong><small>This month</small></button></div>' +
+    '<button type="button" class="daily-stat daily-stat-bills" data-open-bills><span>Bills</span>' +
+    '<span class="bill-total">Business <strong data-bills-business>—</strong></span>' +
+    '<span class="bill-total">Personal <strong data-bills-personal>—</strong></span>' +
+    '<small>This month</small></button></div>' +
     '<div class="daily-work-grid">' +
     '<section class="daily-work-section"><header><div><h3>Today\'s Schedule</h3><p>Your scheduled visits and calls</p></div>' +
     '<button type="button" class="daily-text-action" data-daily-open-today>View day →</button></header>' +
