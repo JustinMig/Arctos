@@ -47,3 +47,22 @@ test('Missing or unsafe carrier sites cannot affect the other links or public Me
     }finally{f.dom.window.close();}
   }
 });
+
+test('Three shortcut buttons share one full-width equal-column row, with status messages outside',()=>{
+  const f=fixture();
+  try {
+    const row=f.root.querySelector('[data-medicare-shortcut-row]');
+    assert.equal(row.style.display,'grid');
+    assert.equal(row.style.gridTemplateColumns,'repeat(3,minmax(0,1fr))');
+    assert.equal(row.style.width,'100%');
+    const buttons=[...row.children];
+    assert.equal(buttons.length,3);
+    for(const button of buttons){
+      assert.equal(button.tagName,'A');
+      assert.equal(button.style.width,'100%');
+      assert.equal(button.style.minHeight,'44px');
+      assert.equal(button.getAttribute('style'),buttons[0].getAttribute('style'));
+    }
+    assert.equal(row.querySelector('[role="status"]'),null);
+  } finally { f.dom.window.close(); }
+});
