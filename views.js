@@ -160,10 +160,7 @@ export function dailyDashboardMarkup(events = [], loaded = false, date = new Dat
     (!loaded?'<p class="daily-empty">Loading follow-ups…</p>':
       followups.length?followups.slice(0,5).map(followup).join(''):'<p class="daily-empty">No appointments waiting to be rescheduled.</p>')+
     '</div>'+ (loaded&&followups.length>5?'<button type="button" class="daily-more-action" data-daily-open-followups>See all '+followups.length+' follow-ups →</button>':'') +
-    '</section></div><div class="daily-work-footer">' +
-    '<a class="daily-work-link" href="#/work">Open Work Queue →</a>' +
-    '<button type="button" class="daily-text-action" data-daily-open-calendar>Open monthly calendar ↓</button>' +
-    '</div></section>';
+    '</section></div></section>';
 }
 
 export function calendarMarkup(month, events = [], connected = false, agents = []) {
