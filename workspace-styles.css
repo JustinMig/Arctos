@@ -387,6 +387,10 @@ label.btn:has(> input[data-multi-camera]) {
 .workspace-dialog.client-campaign-picker [data-client-campaign-message]{font-size:12px;line-height:1.5;color:#385971}
 
 /* Medicare Clients: distinct shortcut colors, without changing the equal-width row. */
-[data-medicare-shortcut-row] > [data-ehealth-link]{background:#187447;border-color:#145c39;color:#fff}
-[data-medicare-shortcut-row] > [data-sunfire-link]{background:#a94a0b;border-color:#873a08;color:#fff}
-[data-medicare-shortcut-row] > [data-medicare-gov-link]{background:#245baf;border-color:#1d488d;color:#fff}
+/* Override the global secondary button theme, including its hover state. */
+#app [data-medicare-shortcut-row] > .btn[data-ehealth-link]{--shortcut-color:#187447;--shortcut-border:#145c39;--shortcut-hover:#145c39}
+#app [data-medicare-shortcut-row] > .btn[data-sunfire-link]{--shortcut-color:#a94a0b;--shortcut-border:#873a08;--shortcut-hover:#873a08}
+#app [data-medicare-shortcut-row] > .btn[data-medicare-gov-link]{--shortcut-color:#245baf;--shortcut-border:#1d488d;--shortcut-hover:#1d488d}
+#app [data-medicare-shortcut-row] > .btn{background:var(--shortcut-color)!important;border-color:var(--shortcut-border)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+#app [data-medicare-shortcut-row] > .btn:hover{background:var(--shortcut-hover)!important;border-color:var(--shortcut-border)!important;color:#fff!important;filter:none}
+
