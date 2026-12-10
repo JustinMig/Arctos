@@ -57,6 +57,7 @@ test('Three shortcut buttons share one full-width equal-column row, with status 
     assert.equal(row.style.width,'100%');
     const buttons=[...row.children];
     assert.equal(buttons.length,3);
+    assert.deepEqual(buttons.map(button=>['data-ehealth-link','data-sunfire-link','data-medicare-gov-link'].find(attr=>button.hasAttribute(attr))),['data-ehealth-link','data-sunfire-link','data-medicare-gov-link']);
     for(const button of buttons){
       assert.equal(button.tagName,'A');
       assert.equal(button.style.width,'100%');

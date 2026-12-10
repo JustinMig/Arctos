@@ -385,3 +385,8 @@ label.btn:has(> input[data-multi-camera]) {
 .workspace-dialog.client-campaign-picker [data-client-campaign-new][hidden],
 .workspace-dialog.client-campaign-picker [data-client-campaign-more][hidden]{display:none!important}
 .workspace-dialog.client-campaign-picker [data-client-campaign-message]{font-size:12px;line-height:1.5;color:#385971}
+
+/* Medicare Clients: distinct shortcut colors, without changing the equal-width row. */
+[data-medicare-shortcut-row] > [data-ehealth-link]{background:#187447;border-color:#145c39;color:#fff}
+[data-medicare-shortcut-row] > [data-sunfire-link]{background:#a94a0b;border-color:#873a08;color:#fff}
+[data-medicare-shortcut-row] > [data-medicare-gov-link]{background:#245baf;border-color:#1d488d;color:#fff}
