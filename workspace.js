@@ -18,7 +18,7 @@ import { shell, TOOLS, icon, empty, note, pending, saveFooter, options, input, d
 export function createWorkspace(root, repository = disconnectedRepository, { ensureClientFeatures, ensureCampaignFeatures, ensureLeadFeatures, ensureQuickFeatures } = {}) {
   if (!(root instanceof HTMLElement)) throw new TypeError('Arctos needs an application root.');
   const dialogs = new Dialogs();
-  const bills = dashboardBills(supabase, dialogs);
+  const bills = dashboardBills(supabase, dialogs, repository.profile?.role === 'owner');
   let resultsDraw = 0;
   let campaignFeature = null, campaignModule = null;
   let workFeature = null, workModule = null;
@@ -2482,7 +2482,6 @@ let aepNonClientLoadToken=0;
   const centralDay = new Intl.DateTimeFormat("en-US", { timeZone:"America/Chicago" });
   let turningDay = centralDay.format(new Date());
   const refreshBirthdayMonth=()=>{
-    bills.tick();
     const day = centralDay.format(new Date());
     if (day !== turningDay) { turningDay = day; void refreshTurning65?.(); void refreshMedicareAgeList?.(); void refreshAepClients(); }
     if(state.destroyed||state.route!=='clients'||!state.birthdays.open)return;
@@ -2534,6 +2533,7 @@ let aepNonClientLoadToken=0;
     workFeature?.destroy();
     campaignFeature?.destroy();
     athenaFeature?.destroy();
+    bills.destroy();
     dialogs.destroy();
     window.removeEventListener('mig:communications-appointment',callReviewAppointment);
     window.removeEventListener('mig:open-communications-client', openCommunicationsClient);

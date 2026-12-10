@@ -1,3 +1,6 @@
+import { billStore } from './bill-store.js';
+import { dueDates, isPaid } from './bill-schedule.js';
+export { dueDates } from './bill-schedule.js';
 import { esc } from './core.js';
 
 const labels = { once:'One time', weekly:'Weekly', biweekly:'Every 2 weeks', monthly:'Monthly' };
@@ -6,49 +9,15 @@ const money = cents => fmtMoney.format(cents / 100);
 const centralDate = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit' });
 const today = () => centralDate.format(new Date());
 const monthName = new Intl.DateTimeFormat('en-US', { month:'long', year:'numeric', timeZone:'UTC' });
-const columns = 'id,name,amount_cents,first_due,frequency,revision,paid_months,paid_dates';
-const DAY = 86400000;
 
-export function dueDates(bill, month) {
-  if (bill.frequency === 'once') return bill.first_due.slice(0,7) === month ? [bill.first_due] : [];
-  const start = Date.parse(bill.first_due + 'T00:00:00Z');
-  const first = Date.parse(month + '-01T00:00:00Z');
-  const next = new Date(first);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  if (start >= next) return [];
-  const asDay = timestamp => new Date(timestamp).toISOString().slice(0,10);
-  if (bill.frequency === 'monthly') {
-    const lastDay = new Date(next - DAY).getUTCDate();
-    const day = Math.min(lastDay, new Date(start).getUTCDate());
-    return [asDay(first + (day - 1) * DAY)];
-  }
-  const interval = (bill.frequency === 'weekly' ? 7 : 14) * DAY;
-  const dates = [];
-  for (let t = start + Math.max(0, Math.ceil((first-start)/interval))*interval; t < next; t += interval) dates.push(asDay(t));
-  return dates;
-}
-
-function isPaid(bill, date) {
-  return bill.paid_dates.includes(date) || bill.paid_months.includes(date.slice(0,7));
-}
-
-function paymentUpdate(bill, date, checked) {
-  const month = date.slice(0,7);
-  const dates = new Set(bill.paid_dates);
-  if (bill.paid_months.includes(month)) {
-    for (const due of dueDates(bill, month)) dates.add(due);
-  }
-  if (checked) dates.add(date);
-  else dates.delete(date);
-  return {paid_dates: [...dates].sort(), paid_months: bill.paid_months.filter(value => value !== month)};
-}
-
-export function dashboardBills(db, dialogs) {
-  let card, list, bills, pending, lastRead = 0;
+export function dashboardBills(db, dialogs, shared = false) {
+  const store = billStore(db);
+  let card, list, bills, pending, lastRead = 0, lastMonth, timer, destroyed = false;
   let error = '';
   const saving = new Set();
   function draw() {
-    const month = today().slice(0,7);
+    if (destroyed) return;
+    const month = lastMonth = today().slice(0,7);
     const monthText = monthName.format(new Date(month+'-01T00:00:00Z'));
     const rows = (bills || []).map(bill => ({bill, dates:dueDates(bill, month)}));
     const total = rows.reduce((sum,{bill,dates})=>sum+bill.amount_cents*dates.length,0);
@@ -74,19 +43,24 @@ export function dashboardBills(db, dialogs) {
   }
 
   async function read() {
+    if (destroyed) return;
     if (pending) return pending;
     pending = (async()=>{
       const all = [];
       const size = 500;
       try {
         for (let offset=0;;offset+=size) {
-          const result = await db.from('dashboard_bills').select(columns).order('name').order('id').range(offset,offset+size-1);
+          const result = await store.list(offset, size);
           if (result.error) throw result.error;
           all.push(...result.data);
           if(result.data.length<size) break;
         }
-        bills=all;error='';lastRead=Date.now();
-      } catch(e) {error=e.message || 'Bills could not be loaded.';}
+        if (destroyed) return;
+        lastRead = Date.now();
+        // Keep focus, open drafts and scroll intact on unchanged background reads.
+        if (!error && lastMonth === today().slice(0,7) && bills && JSON.stringify(bills) === JSON.stringify(all)) return;
+        bills=all;error='';
+      } catch(e) {bills=undefined;error=e.message || 'Bills could not be loaded.';}
       draw();
     })();
     try { await pending; } finally { pending=null; }
@@ -108,9 +82,7 @@ export function dashboardBills(db, dialogs) {
         const data=new FormData(form);
         const values={name:data.get('name').trim(),amount_cents:Math.round(Number(data.get('amount'))*100),frequency:data.get('frequency'),first_due:data.get('first_due')};
         if(!values.name) throw new Error('Enter a bill name.');
-        const table=db.from('dashboard_bills');
-        const query=bill ? table.update({...values,revision:crypto.randomUUID()}).eq('id',id).eq('revision',bill.revision) : table.insert({...values,id});
-        const result=await query.select('id').maybeSingle();
+        const result = bill ? await store.edit(bill, values) : await store.add(id, values);
         if(result.error) throw new Error(result.error.message);
         if(!result.data) {await afterWrite();throw new Error('This bill changed. Reopen it to edit the latest version.');}
         await afterWrite();
@@ -119,21 +91,18 @@ export function dashboardBills(db, dialogs) {
     editor.attachForm(editor.node.querySelector('form'));
   }
   function open() {
-    list=dialogs.open({title:'Bills',body:'<div class="panel-heading"><strong data-bills-summary></strong><button class="btn primary" data-add-bill>Add bill</button></div><div data-bills-list></div>'});
+    list=dialogs.open({title:'Bills',hint:shared ? 'Shared by Arctos and Platinum Financial' : '',body:'<div class="panel-heading"><strong data-bills-summary></strong><button class="btn primary" data-add-bill>Add bill</button></div><div data-bills-list></div>'});
     list.node.addEventListener('change', async event => {
       const input = event.target.closest('[data-paid-bill]');
       if (!input) return;
       const bill = bills.find(row => row.id === input.dataset.paidBill);
       if (!bill || saving.has(bill.id)) return;
-      const changes = paymentUpdate(bill, input.dataset.dateDue, input.checked);
       saving.add(bill.id);
       for (const box of list.node.querySelectorAll('[data-paid-bill]')) {
         if (box.dataset.paidBill === bill.id) box.disabled = true;
       }
       try {
-        const result = await db.from('dashboard_bills')
-          .update({...changes, revision: crypto.randomUUID()})
-          .eq('id', bill.id).eq('revision', bill.revision).select('id').maybeSingle();
+        const result = await store.payment(bill, input.dataset.dateDue, input.checked);
         if (result.error) throw result.error;
         await afterWrite();
         saving.delete(bill.id);
@@ -153,10 +122,12 @@ export function dashboardBills(db, dialogs) {
       const bill=bills?.find(row=>row.id===(button.dataset.editBill || button.dataset.deleteBill));
       if(!bill)return;
       if(button.dataset.editBill) {edit(bill);return;}
-      if(!window.confirm('Delete the bill “'+bill.name+'”?'))return;
+      const scope = shared ? ' from both Arctos and Platinum Financial' : '';
+      const recurrence = bill.frequency === 'once' ? '' : ' This removes the entire recurring bill.';
+      if(!window.confirm('Delete the bill “'+bill.name+'”'+scope+'?'+recurrence))return;
       button.disabled=true;
       try {
-        const result=await db.from('dashboard_bills').delete().eq('id',bill.id).eq('revision',bill.revision).select('id').maybeSingle();
+        const result=await store.remove(bill);
         if(result.error)throw result.error;
         await afterWrite();
         if(!result.data)list.error('This bill changed. Review the refreshed list.');
@@ -164,8 +135,40 @@ export function dashboardBills(db, dialogs) {
     });
     draw();void read();
   }
+  function tick(force = false) {
+    if (destroyed || !(card?.isConnected || list?.node.isConnected)) return;
+    if (!force && (document.visibilityState === 'hidden' || window.navigator.onLine === false)) return;
+    if (lastMonth !== today().slice(0,7)) draw();
+    const link = window.navigator.connection;
+    const slow = link?.saveData || ['slow-2g','2g','3g'].includes(link?.effectiveType);
+    if (force || Date.now() - lastRead >= (slow ? 55000 : 12000)) return read();
+  }
+  function resume() {
+    if (document.visibilityState !== 'hidden' && Date.now() - lastRead > 1000) void tick(true);
+  }
   return {
-    bind(button) {card=button;card.onclick=open;draw();if(Date.now()-lastRead>60000)void read();},
-    tick() {if(card?.isConnected)draw();}
+    bind(button) {
+      if (destroyed || !button) return;
+      const returned = !card?.isConnected;
+      card=button;card.onclick=open;draw();
+      if (timer == null) {
+        timer = window.setInterval(() => { void tick(); }, 15000);
+        window.addEventListener('focus', resume);
+        window.addEventListener('online', resume);
+        document.addEventListener('visibilitychange', resume);
+      }
+      if (!bills || (returned && Date.now() - lastRead > 1000)) void read();
+      else void tick();
+    },
+    tick,
+    destroy() {
+      destroyed = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+      if (card) card.onclick=null;
+      bills=card=list=undefined;
+    }
   };
 }
