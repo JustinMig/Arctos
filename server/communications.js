@@ -53,6 +53,18 @@ export async function adminRest(path, { method = 'GET', body, prefer = '' } = {}
   return payload;
 }
 
+// Playback must see exactly the rows available to the signed-in viewer.
+// A missing or rejected session is never retried with the service credential.
+export async function viewerRows(path, authorization) {
+  if (!/^Bearer \S+$/i.test(authorization) || !path.startsWith('/rest/v1/')) throw new Error('Session required.');
+  const response = await fetch(SUPABASE_URL + path, {
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: authorization, Accept: 'application/json' },
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000)
+  });
+  if (response.status !== 200 || response.redirected) throw new Error('Viewer access unavailable.');
+  return response.json();
+}
+
 export async function requireCrmUser(request) {
   const auth = request.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
