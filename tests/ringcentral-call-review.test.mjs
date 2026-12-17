@@ -39,7 +39,7 @@ test('Sync does not reset hidden state or saved staff notes',()=>{
  assert.doesNotMatch(backend,/staff_note:\s*null/);
  assert.match(backend,/getClients\(/);
  assert.match(backend,/requireCrmUser\(/);
- assert.match(audio,/getClient\(row\.client_id,user\)/);
+ assert.match(audio,/serveLegacyAudio\(request, 'voicemails'\)/);
 });
 
 test('missed calls and voicemails show collapsed daily accordions until explicitly opened',()=>{

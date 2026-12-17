@@ -29,7 +29,16 @@ function secretKey() {
   return required('SUPABASE_SECRET_KEY');
 }
 
-export async function adminRest(path, { method = 'GET', body, prefer = '' } = {}) {
+// Playback supplies one deadline for its entire authorization and download
+// sequence. Preserve local timeouts and default behavior for other callers.
+function requestLimits(signal, ms) {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return { signal: timeout };
+  signal.throwIfAborted();
+  return { signal: AbortSignal.any([signal, timeout]), redirect: 'error' };
+}
+
+export async function adminRest(path, { method = 'GET', body, prefer = '', signal } = {}) {
   const headers = {
     apikey: secretKey(),
     Accept: 'application/json'
@@ -40,7 +49,7 @@ export async function adminRest(path, { method = 'GET', body, prefer = '' } = {}
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: 'no-store', signal: AbortSignal.timeout(25000)
+    cache: 'no-store', ...requestLimits(signal, 25000)
   });
   if (response.status === 204) return null;
   const text = await response.text();
@@ -53,7 +62,19 @@ export async function adminRest(path, { method = 'GET', body, prefer = '' } = {}
   return payload;
 }
 
-export async function requireCrmUser(request) {
+// Playback must see exactly the rows available to the signed-in viewer.
+// A missing or rejected session is never retried with the service credential.
+export async function viewerRows(path, authorization, signal) {
+  if (!/^Bearer \S+$/i.test(authorization) || !path.startsWith('/rest/v1/')) throw new Error('Session required.');
+  const response = await fetch(SUPABASE_URL + path, {
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: authorization, Accept: 'application/json' },
+    redirect: 'error', cache: 'no-store', ...requestLimits(signal, 10000)
+  });
+  if (response.status !== 200 || response.redirected) throw new Error('Viewer access unavailable.');
+  return response.json();
+}
+
+export async function requireCrmUser(request, { signal } = {}) {
   const auth = request.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) throw Object.assign(new Error('Sign in to Mayer MIG CRM first.'), { status: 401 });
@@ -63,12 +84,12 @@ export async function requireCrmUser(request) {
       apikey: SUPABASE_PUBLISHABLE_KEY,
       Authorization: `Bearer ${token}`
     },
-    cache: 'no-store', signal: AbortSignal.timeout(25000)
+    cache: 'no-store', ...requestLimits(signal, 25000)
   });
   const user = await userResponse.json().catch(() => ({}));
   if (!userResponse.ok || !user?.id) throw Object.assign(new Error('Your Mayer MIG CRM session has expired. Sign in again.'), { status: 401 });
 
-  const profiles = await adminRest(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,full_name,role,active&limit=1`);
+  const profiles = await adminRest(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,full_name,role,active&limit=1`, { signal });
   const profile = Array.isArray(profiles) ? profiles[0] : null;
   if (!profile?.active) throw Object.assign(new Error('This Mayer MIG CRM user is not active.'), { status: 403 });
   return { id: user.id, email: user.email || '', profile };
