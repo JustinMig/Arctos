@@ -1,8 +1,11 @@
-import {callLink} from './phone-dialer.js';
 import { communicationsRendered, releaseRecordings } from './communications-events.js';
-import { supabase } from './supabase-repository.js';
+import { mhRepository, supabase } from './supabase-repository.js';
 import { smsAuthHeaders } from './client-texting.js';
 import { observeClientDialogs } from './client-dialog-observer.js';
+
+import { createClientCallLauncher, clientDialogId } from './client-call-launcher.js';
+
+export const openClientCall = createClientCallLauncher({ client:supabase, getUserId:() => mhRepository.user?.id });
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 
@@ -133,15 +136,13 @@ function openClientCallDialog(clientId, clientDialog) {
   const dialog = document.createElement('dialog');
   dialog.className = 'mh-call-data-dialog';
   dialog.dataset.clientId = clientId;
-  dialog.innerHTML = `<div class="mh-call-data-frame"><header class="mh-call-data-head"><div><span class="eyebrow">RingCentral</span><h2>${esc(name)} — Call Data</h2><p>Call through RingCentral and review call history, voicemail and recordings.</p></div><div class="mh-call-data-actions"><button type="button" class="btn secondary" data-client-call-refresh>Refresh</button><button type="button" class="btn secondary" data-client-call-close>Close</button></div></header><div class="mh-call-data-status" data-client-call-dialog-status>Loading call history…</div><div class="mh-call-data-list" data-client-call-dialog-list></div></div>`;
+  dialog.innerHTML = `<div class="mh-call-data-frame"><header class="mh-call-data-head"><div><span class="eyebrow">RingCentral</span><h2>${esc(name)} — Call Data</h2><p>Call through RingCentral and review call history, voicemail and recordings.</p></div><div class="mh-call-data-actions"><button type="button" class="btn secondary" data-client-call-launch>Call Client</button><button type="button" class="btn secondary" data-client-call-refresh>Refresh</button><button type="button" class="btn secondary" data-client-call-close>Close</button></div></header><div class="mh-call-data-status" data-client-call-dialog-status>Loading call history…</div><div class="mh-call-data-list" data-client-call-dialog-list></div></div>`;
   document.body.append(dialog);
   dialog.showModal();
   communicationsRendered(dialog);
-  supabase.from('clients').select('phone').eq('id',clientId).maybeSingle().then(({data,error})=>{
-    if(error||!dialog.isConnected)return;
-    const link=callLink(data?.phone);
-    if(link)dialog.querySelector('.mh-call-data-actions').prepend(link);
-  });
+  dialog.querySelector('[data-client-call-launch]').onclick = () => {
+    if (clientDialogId(clientDialog) === clientId) openClientCall(clientId, clientDialog);
+  };
   dialog.querySelector('[data-client-call-close]').onclick = () => dialog.close();
   dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
   dialog.addEventListener('close', () => { releaseRecordings(dialog); dialog.remove(); });
@@ -171,6 +172,15 @@ function attachFooterButton(dialog) {
 
   const actions = dialog.querySelector('.modal-footer .footer-actions') || dialog.querySelector('.modal-footer');
   if (!actions) return;
+  let callButton = actions.querySelector('[data-client-call-launch]');
+  if (!callButton) {
+    callButton = document.createElement('button');
+    callButton.type = 'button';
+    callButton.className = 'btn secondary client-call-data-button';
+    callButton.dataset.clientCallLaunch = '';
+    callButton.textContent = '☎ Call Client';
+    actions.prepend(callButton);
+  }
   let button = actions.querySelector('[data-client-call-data]');
   if (!button) {
     button = document.createElement('button');
@@ -184,10 +194,14 @@ function attachFooterButton(dialog) {
     else if (closeButton) actions.insertBefore(button, closeButton);
     else actions.prepend(button);
   }
-  const clientId = dialog.dataset.smsClientId || '';
+  // Keep the same ready marker as Text Client and reject mismatched IDs.
+  const savedId = () => dialog.dataset.smsClientId && clientDialogId(dialog);
+  const clientId = savedId();
+  callButton.disabled = !clientId;
+  callButton.onclick = () => { const id = savedId(); if (id) openClientCall(id, dialog); };
   button.disabled = !clientId;
   button.onclick = () => {
-    const id = dialog.dataset.smsClientId || '';
+    const id = savedId();
     if (id) openClientCallDialog(id, dialog);
   };
 }

@@ -3,9 +3,9 @@
 import {adminRest as rest,requireCrmUser as authenticate} from './communications.js';
 export {canAccessClient} from './communications.js';
 
-export async function requireCrmUser(request) {
+export async function requireCrmUser(request, {signal=request.signal, namedOnly=false}={}) {
   if(!/^Bearer \S+$/i.test(request.headers.get('authorization')||''))throw Object.assign(Error(),{status:401});
-  const user=await authenticate(request,{signal:request.signal});
+  const user=await authenticate(request,{signal,namedOnly});
   if(!user.id||user.profile?.id!==user.id||user.profile.active!==true)throw Object.assign(Error(),{status:403});
   return user;
 }
@@ -15,10 +15,10 @@ export function adminRest(path,opts={}) {
   return rest(path,{...opts,signal:opts.signal||AbortSignal.timeout(10000)});
 }
 
-export async function getAllClientPhones() {
+export async function getAllClientPhones(signal) {
   const clients=[],seen=new Set();
   for(let offset=0;offset<50000;offset+=500){
-    const rows=await adminRest('/rest/v1/clients?select=id,phone,assigned_agent_id&phone=not.is.null&order=id&limit=500&offset='+offset);
+    const rows=await adminRest('/rest/v1/clients?select=id,phone,assigned_agent_id&phone=not.is.null&order=id&limit=500&offset='+offset,{signal});
     if(!Array.isArray(rows)||rows.length>500)throw Error('Invalid phone directory');
     for(const row of rows){
       if(!row?.id||seen.has(row.id)||typeof row.phone!=='string')throw Error('Incomplete phone directory');

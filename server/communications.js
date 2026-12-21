@@ -74,7 +74,21 @@ export async function viewerRows(path, authorization, signal) {
   return response.json();
 }
 
-export async function requireCrmUser(request, { signal } = {}) {
+// A single, read-only RPC under the bearer. The service role cannot establish
+// that the requesting user is entitled to use this client's shared number.
+export async function viewerPhoneGrant(id, authorization, signal) {
+  if (!/^Bearer \S+$/i.test(authorization)) throw new Error('Session required.');
+  const response = await fetch(SUPABASE_URL + '/rest/v1/rpc/shared_line_eligible_clients', {
+    method: 'POST', body: JSON.stringify({p_ids:[id]}),
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: authorization,
+      'Content-Type':'application/json', Accept:'application/json' },
+    redirect: 'error', cache: 'no-store', ...requestLimits(signal, 10000)
+  });
+  if (response.status !== 200 || response.redirected) throw new Error('Viewer access unavailable.');
+  return response.json();
+}
+
+export async function requireCrmUser(request, { signal, namedOnly = false } = {}) {
   const auth = request.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) throw Object.assign(new Error('Sign in to Mayer MIG CRM first.'), { status: 401 });
@@ -87,6 +101,8 @@ export async function requireCrmUser(request, { signal } = {}) {
     cache: 'no-store', ...requestLimits(signal, 25000)
   });
   const user = await userResponse.json().catch(() => ({}));
+  if (namedOnly && (userResponse.status !== 200 || userResponse.redirected || user?.is_anonymous))
+    throw Object.assign(new Error('Session required.'), { status: 401 });
   if (!userResponse.ok || !user?.id) throw Object.assign(new Error('Your Mayer MIG CRM session has expired. Sign in again.'), { status: 401 });
 
   const profiles = await adminRest(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,full_name,role,active&limit=1`, { signal });

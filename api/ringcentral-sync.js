@@ -1,6 +1,7 @@
 import {legacyMode,verifyLegacy,routedSync} from '../server/phone-transition.js';
 import {GET as nativeSync} from '../server/native-call-sync.js';
 import { adminRest, requireCrmUser, getClients } from '../server/communications.js';
+export { phoneTarget as POST } from '../server/phone-target.js';
 
 const MAYER_CALL_BRIDGE = 'https://crm.mayerig.com/api/mh-ringcentral/calls';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

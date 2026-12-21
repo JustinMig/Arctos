@@ -1,3 +1,5 @@
+import { openClientCall } from './ringcentral-ui-adjustments.js?v=client-footer-always-1';
+import { bindCampaignCalls } from './campaign-call-placeholder.js';
 import { esc, dateText, dateISO, timeLabel } from './core.js';
 import { RETURN_TO_STEP_ONE, campaignUpdateOptions, openReturnToStepOne } from './campaign-return-step-one.js';
 import { CONTACT_OUTCOMES, CAMPAIGN_TOPICS, fullName, outcomeLabel, isScheduledOutcome, campaignToday, campaignTimestamp, appointmentSlots, slotIsBooked } from './campaigns-model.js';
@@ -81,6 +83,7 @@ export function createCampaignFeature({ repository, dialogs, openClient, onCalen
     const filter = h.querySelector('.cmp-member-filters');
     filter.onsubmit = event => { event.preventDefault(); const v = new FormData(filter); state.query = String(v.get('query') || ''); state.filter = String(v.get('status')); state.sort = String(v.get('sort')); state.direction = String(v.get('direction')); void loadDetail(); };
     filter.querySelectorAll('select').forEach(el => el.onchange = () => filter.requestSubmit());
+    bindCampaignCalls(h, state, openClientCall);
     h.querySelectorAll('[data-client-id]').forEach(b => b.onclick = () => openClient(b.dataset.clientId));
     h.querySelectorAll('[data-cmp-update]').forEach(el => el.onchange = () => { const row = state.members.find(r => r.id === el.dataset.cmpUpdate); const outcome = el.value; el.value = ''; if (row && outcome) contactDialog(row, outcome); });
     h.querySelectorAll('[data-cmp-card-notes]').forEach(detail => {

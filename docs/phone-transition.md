@@ -16,6 +16,16 @@ Only the server environment selects a mode. `RINGCENTRAL_ENABLED` controls indep
 
 The transition reader checks a single visible event under the caller's session. Its designated reader repeats authorization before and after downloading. A denial, ambiguous identifier, unverified native call, wrong extension or changed mode closes the request. No denial retries against another mailbox. Only a call explicitly labeled `mayer_ringcentral` with a null extension can reach the legacy bridge in drain or mixed mode. Voicemail has no equivalent source marker. Reconfirm that no legacy voicemails depend on the old reader before leaving the default mode.
 
+## Call handoff
+
+The existing sync route accepts a separate POST request for a saved client's
+phone target. It checks the signed-in viewer, client row policies, active
+assignment, unambiguous number, current shared-line permission and campaign
+restrictions twice. Only an explicit click opens RingCentral. Confirm extension
+101 and the Arctos line there before placing a call. The browser cannot choose
+the account signed into the external app. No call, import or database write is
+performed by this POST. The release does not change the GET mode.
+
 ## Release and reversal
 
 1. Test a protected deployment with synthetic data. Confirm the actual serving Vercel project has its own server-only settings. The independent and current primary Arctos projects are distinct. Preserve the current domain and settings until a planned transition.
