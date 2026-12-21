@@ -75,7 +75,11 @@ async function download(response) {
   return {type:type?.startsWith('audio/') ? type : null, chunks};
 }
 
-export async function serveLegacyAudio(request, kind) {
+export async function serveLegacyAudio(request, kind, verify = () => {
+  if (process.env.ARCTOS_PHONE_MODE !== undefined ||
+      ![undefined,'false'].includes(process.env.RINGCENTRAL_ENABLED) ||
+      ![undefined,'false'].includes(process.env.RINGCENTRAL_SYNC_ENABLED)) throw Error();
+}) {
   try {
     const authorization = request.headers.get('authorization') || '';
     if (!/^Bearer \S+$/i.test(authorization)) return unavailable(401);
@@ -87,6 +91,7 @@ export async function serveLegacyAudio(request, kind) {
     const before = await visibleAudio(request,authorization,call,id,signal);
     if (!before) return unavailable(404);
     signal.throwIfAborted();
+    verify();
     const bridgeHeaders = { Authorization: authorization };
     if (!call) bridgeHeaders['X-CRM-Attachment-ID'] = before.attachment;
     const response = await fetch(BRIDGE + kind + '/' + encodeURIComponent(before.source), {
@@ -97,6 +102,7 @@ export async function serveLegacyAudio(request, kind) {
     if (!audio) return unavailable(response.status === 404 ? 404 : 502);
     const after = await visibleAudio(request,authorization,call,id,signal);
     signal.throwIfAborted();
+    verify();
     if (after?.identity !== before.identity) return unavailable(404);
     return new Response(new ReadableStream({
       start(controller) {

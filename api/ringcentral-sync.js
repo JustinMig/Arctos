@@ -1,3 +1,5 @@
+import {legacyMode,verifyLegacy,routedSync} from '../server/phone-transition.js';
+import {GET as nativeSync} from '../server/native-call-sync.js';
 import { adminRest, requireCrmUser, getClients } from '../server/communications.js';
 
 const MAYER_CALL_BRIDGE = 'https://crm.mayerig.com/api/mh-ringcentral/calls';
@@ -26,12 +28,14 @@ function cleanCall(row) {
 }
 
 export async function GET(request) {
+  if(!legacyMode())return routedSync(request,nativeSync);
   try {
     const user = await requireCrmUser(request);
     const authorization = request.headers.get('authorization') || '';
+    verifyLegacy(request);
     const response = await fetch(MAYER_CALL_BRIDGE, {
       headers: { Authorization: authorization, Accept: 'application/json' },
-      cache: 'no-store', signal: AbortSignal.timeout(25000)
+      cache:'no-store', redirect:'error', signal:AbortSignal.any([request.signal,AbortSignal.timeout(25000)])
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(payload.error || 'Unable to read RingCentral call data from Mayer CRM.'), { status: response.status });
@@ -44,6 +48,7 @@ export async function GET(request) {
     }
     if (calls.some(call => !allowed.has(call.client_id))) throw Object.assign(new Error('Call data contains an unauthorized client.'), {status:403});
     for (let i = 0; i < calls.length; i += 100) {
+      verifyLegacy(request);
       await adminRest('/rest/v1/ringcentral_calls?on_conflict=source_call_id', {
         method: 'POST',
         body: calls.slice(i, i + 100),
