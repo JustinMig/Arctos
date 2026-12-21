@@ -1,4 +1,5 @@
 import { adminRest, requireCrmUser, getClients } from '../server/communications.js';
+export { phoneTarget as POST } from '../server/phone-target.js';
 
 const MAYER_CALL_BRIDGE = 'https://crm.mayerig.com/api/mh-ringcentral/calls';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,12 +27,13 @@ function cleanCall(row) {
 }
 
 export async function GET(request) {
+  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
   try {
     const user = await requireCrmUser(request);
     const authorization = request.headers.get('authorization') || '';
     const response = await fetch(MAYER_CALL_BRIDGE, {
       headers: { Authorization: authorization, Accept: 'application/json' },
-      cache: 'no-store', signal: AbortSignal.timeout(25000)
+      cache:'no-store', redirect:'error', signal:AbortSignal.any([request.signal,AbortSignal.timeout(25000)])
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(payload.error || 'Unable to read RingCentral call data from Mayer CRM.'), { status: response.status });
@@ -51,9 +53,9 @@ export async function GET(request) {
       });
     }
 
-    return Response.json({ ok: true, matched: calls.length, recordings: calls.filter(call => call.recording_id).length });
+    return Response.json({ ok: true, matched: calls.length, recordings: calls.filter(call => call.recording_id).length },{headers});
   } catch (error) {
     const status = Number(error?.status) || 500;
-    return Response.json({ error: error instanceof Error ? error.message : 'RingCentral call sync failed.' }, { status });
+    return Response.json({ error:'RingCentral call sync failed.' }, { status,headers });
   }
 }

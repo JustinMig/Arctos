@@ -8,15 +8,15 @@ import { loadAthenaClientSections, syncAthenaClient } from '../athena-crm-sync.j
 
 const read = name => readFile(new URL('../'+name,import.meta.url),'utf8');
 
-test('Athena Medicare is a separate navigation page directly under Agents and Admin', async () => {
+test('Athena Medicare remains a dedicated route grouped in Medicare Workspace', async () => {
   const keys=NAV.map(x=>x[0]);
   assert.equal(keys[keys.indexOf('agents')+1],'athena-medicare');
   assert.equal(NAV.find(x=>x[0]==='athena-medicare')[1],"Athena's Medicare");
   const markup=shell('athena-medicare',true,'<div id="athena-medicare-host"></div>');
-  assert.match(markup,/href="#\/athena-medicare"/);
+  assert.match(markup,/class="nav-primary active" href="#\/medicare-clients"/);
   assert.doesNotMatch(markup,/href="#\/medicare-intake"/);
   assert.ok(!keys.includes('medicare-intake'), 'Retired Medicare Reviews is not an active route');
-  assert.match(markup,/aria-current="page"/);
+  assert.match(shell('medicare-clients',true,''),/href="#\/medicare-clients" aria-current="page"/);
   assert.doesNotMatch(markup,/href="#\/settings"/);
   const workspace=await read('workspace.js');
   assert.match(workspace,/createAthenaMedicareFeature/);
@@ -29,8 +29,13 @@ test('Athena Medicare is a separate navigation page directly under Agents and Ad
 test('new intake and annual Medicare review get separate starter actions and nine comprehensive sections', async () => {
   const s=await read('athena-medicare.js');
   assert.match(s,/data-at-new="new_intake"/);
-  assert.match(s,/data-at-new="annual_review"/);
-  assert.match(s,/href="#\/ma-plans" data-at-compare/);
+  const workspace=await read('workspace.js');
+  for(const href of ['medicare-new-intake','medicare-annual-review','medicare-saved-reviews']){
+    assert.ok(workspace.includes('href="#/'+href+'"'));
+  }
+  assert.ok(workspace.includes("requested==='medicare-annual-review'?'annual_review'"));
+  assert.ok(s.includes("entryKind==='new_intake'||entryKind==='annual_review'"));
+  assert.doesNotMatch(s,/href="#\/ma-plans" data-at-compare/);
   assert.match(s,/data-at-saved/);
   assert.match(s,/const SECTIONS = \[/);
   for(const key of ['Doctors & pharmacies','Prescriptions','Needs & priorities','Plan recommendation',

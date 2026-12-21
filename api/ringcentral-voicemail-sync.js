@@ -8,7 +8,7 @@ export async function GET(request){
   const user=await requireCrmUser(request);
   const response=await fetch(BRIDGE,{headers:{
    Authorization:request.headers.get('authorization')||'',Accept:'application/json'
-  },cache:'no-store',signal:AbortSignal.timeout(25000)});
+  },cache:'no-store',redirect:'error',signal:AbortSignal.any([request.signal,AbortSignal.timeout(25000)])});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok)throw Object.assign(new Error(payload.error||'Unable to sync voicemail.'),{status:response.status});
   const rows=(Array.isArray(payload.voicemails)?payload.voicemails:[]).map(row=>{
@@ -27,9 +27,12 @@ export async function GET(request){
   if(rows.some(row=>!allowed.has(row.client_id)))throw Object.assign(new Error('Voicemail data contains an unauthorized client.'),{status:403});
   // Critically: hidden_at and staff_note are OMITTED from upserts. A deleted
   // voicemail stays deleted on every subsequent RingCentral sync.
-  for(let i=0;i<rows.length;i+=80)await adminRest('/rest/v1/ringcentral_voicemails?on_conflict=source_voicemail_id',{
-   method:'POST',body:rows.slice(i,i+80),prefer:'resolution=merge-duplicates,return=minimal'
-  });
+  for(let i=0;i<rows.length;i+=80){
+   await adminRest('/rest/v1/ringcentral_voicemails?on_conflict=source_voicemail_id',{
+    method:'POST',body:rows.slice(i,i+80),prefer:'resolution=merge-duplicates,return=minimal'
+   });
+  }
   return Response.json({ok:true,matched:rows.length},{headers:{'Cache-Control':'private, no-store'}});
- }catch(error){return Response.json({error:error?.message||'Voicemail sync failed.'},{status:Number(error?.status)||500});}
+ }catch(error){return Response.json({error:'Voicemail sync failed.'},{status:Number(error?.status)||500,
+  headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}
 }
