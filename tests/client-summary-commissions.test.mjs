@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { centralPremiumPeriod, summarizePremiumProduction } from '../client-summary-model.js';
+import { centralPremiumPeriod, summarizePremiumProduction, CMS_MA_RATES, medicareRateCardsMarkup } from '../client-summary-model.js';
 
 const source = readFileSync(new URL('../client-summary-commissions.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../client-summary-commissions.css', import.meta.url), 'utf8');
@@ -46,9 +46,16 @@ test('Life tracker has selectable month/year plus monthly and yearly sales and p
 });
 
 test('Medicare tracker mirrors Mayer rate model and period tracking', () => {
-  assert.match(source, /2026:\s*\{ initial: 694, renewal: 347 \}/);
-  assert.match(source, /2027:\s*\{ initial: 725, renewal: 363 \}/);
-  for (const label of ['Current Medicare Book', 'Monthly Renewal Equivalent', 'Annual Renewal Value', 'AEP', 'OEP', 'SEP', 'T65 / IEP', 'New / T65 Initial', 'MA → MA Switch']) assert.match(source, new RegExp(label));
+  assert.deepEqual(CMS_MA_RATES[2026],{initial:694,renewal:347});
+  assert.deepEqual(CMS_MA_RATES[2027],{initial:725,renewal:363});
+  for (const [year, initial, renewal, monthly] of [[2026,'$694.00','$347.00','$28.92'],[2027,'$725.00','$363.00','$30.25']]) {
+    const rendered=medicareRateCardsMarkup(year);
+    assert.ok(rendered.includes('New / T65 Initial</span><strong>'+initial+'</strong>'));
+    assert.ok(rendered.includes('MA → MA Switch</span><strong>'+renewal+'</strong>'));
+    assert.ok(rendered.includes('Renewal Monthly Eq.</span><strong>'+monthly+'</strong>'));
+  }
+  assert.match(source,/medicareRateCardsMarkup\(data\.contractYear\)/);
+  for (const label of ['Current Medicare Book', 'Monthly Renewal Equivalent', 'Annual Renewal Value', 'AEP', 'OEP', 'SEP', 'T65 / IEP', 'New / T65 Initial', 'MA → MA Switch']) assert.match(source+medicareRateCardsMarkup(2026), new RegExp(label));
   assert.match(source, /medicare_commission_events/);
   assert.match(source, /annual \* \(monthsEnrolledInYear\(event\.effective_date\) \/ 12\)/);
 });

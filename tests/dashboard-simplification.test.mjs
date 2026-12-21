@@ -16,7 +16,7 @@ const events=[
   {id:'8',title:'<img src=x onerror=alert(1)>',event_date:'2026-10-14',start_time:'15:45',status:'scheduled'}
 ];
 
-test('daily dashboard prioritizes today and unscheduled followups without overstating totals',()=>{
+test('daily dashboard prioritizes today and unscheduled followups without overstating totals',async()=>{
   const html=dailyDashboardMarkup(events,true,localDate);
   assert.match(html,/Today.s Work/);
   assert.match(html,/9:00 AM/);
@@ -26,7 +26,8 @@ test('daily dashboard prioritizes today and unscheduled followups without overst
   assert.doesNotMatch(html,/Cancelled visit|Already completed/);
   assert.match(html,/data-daily-open-today/);
   assert.match(html,/data-daily-open-followups/);
-  assert.match(html,/data-daily-open-calendar/);
+  assert.doesNotMatch(html,/data-daily-open-calendar/);
+  assert.match(await file('workspace.js'),/data-daily-calendar><summary>/);
   assert.match(html,/Coming up/);
   assert.match(html,/>3<\/strong><small>Active appointments<\/small>/);
   assert.match(html,/>1<\/strong><small>Need rescheduling<\/small>/);

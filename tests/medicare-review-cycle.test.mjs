@@ -4,13 +4,15 @@ import { JSDOM } from 'jsdom';
 import { medicareReviewYear, loadMedicareReviewClients } from '../medicare-review-cycle.js';
 import { bindClientReviewCheckoff } from '../client-review-checkoff.js';
 
-test('review season changes at September 1 Central midnight, through multiple years', () => {
+test('review season changes at August 1 Central midnight, through multiple years', () => {
   for (const [at, year] of [
-    ['2026-09-01T04:59:59Z', 2025], ['2026-09-01T05:00:00Z', 2026],
+    ['2026-08-01T04:59:59Z', 2025], ['2026-08-01T05:00:00Z', 2026],
+    ['2026-09-01T04:59:59Z', 2026], ['2026-09-01T05:00:00Z', 2026],
     ['2026-11-13T18:00:00Z', 2026], ['2027-01-01T06:00:00Z', 2026],
-    ['2027-08-31T23:00:00Z', 2026], ['2027-09-01T04:59:59Z', 2026],
-    ['2027-09-01T05:00:00Z', 2027], ['2028-02-29T18:00:00Z', 2027],
-    ['2028-09-01T05:00:00Z', 2028]
+    ['2027-07-31T23:00:00Z', 2026], ['2027-08-01T04:59:59Z', 2026],
+    ['2027-08-01T05:00:00Z', 2027],
+    ['2027-08-31T23:00:00Z', 2027], ['2027-09-01T04:59:59Z', 2027], ['2027-09-01T05:00:00Z', 2027],
+    ['2028-02-29T18:00:00Z', 2027], ['2028-08-01T05:00:00Z', 2028], ['2028-09-01T05:00:00Z', 2028]
   ]) assert.equal(medicareReviewYear(new Date(at)), year, at);
 });
 
@@ -72,12 +74,12 @@ test('existing 2026 checks survive rollout; clear and recheck save immediately',
   assert.equal(f.changes.length, 2);
 });
 
-test('an open record resets in September and keeps historical completions intact', async t => {
+test('an open record resets in August and keeps historical completions intact', async t => {
   const f = fixture(t); f.start(); await settle();
   t.mock.timers.setTime(new Date('2027-01-01T18:00:00Z').getTime());
   f.visibility(); await settle();
   assert.equal(f.check.checked, true);
-  t.mock.timers.setTime(new Date('2027-09-01T05:00:00Z').getTime());
+  t.mock.timers.setTime(new Date('2027-08-01T05:00:00Z').getTime());
   f.visibility(); await settle();
   assert.equal(f.check.checked, false);
   assert.equal(f.check.disabled, false);

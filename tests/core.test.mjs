@@ -95,7 +95,7 @@ test('no demo rows, users or financial data are seeded by the provider', async (
 
 test('Arctos groups the sidebar into five primary destinations plus More while preserving routes', () => {
   const markup = shell('dashboard', true, '<div>Dashboard</div>');
-  const entries = ['dashboard','clients','athena-medicare','work','communications'];
+  const entries = ['dashboard','clients','medicare-clients','work','communications'];
   for(const route of entries) assert.match(markup, new RegExp('class="nav-primary[^"]*" href="#/' + route + '"'));
   assert.match(markup, /data-nav-toggle="medicare"/);
   assert.match(markup, /data-nav-toggle="work"/);
@@ -112,7 +112,7 @@ test('Arctos groups the sidebar into five primary destinations plus More while p
   }
   assert.doesNotMatch(markup, /href="#\/settings"/);
   const plans = shell('athena-medicare', true, '');
-  assert.match(plans, /class="nav-primary active" href="#\/athena-medicare"/);
+  assert.match(plans, /class="nav-primary active" href="#\/medicare-clients"/);
   assert.match(plans, /id="nav-children-medicare"><a/);
   const carriers = shell('carriers', true, '');
   assert.match(carriers, /nav-more-trigger active/);
@@ -122,7 +122,7 @@ test('Arctos groups the sidebar into five primary destinations plus More while p
 test('Settings is hidden from CRM navigation without removing other pages', () => {
   const markup = shell('dashboard', true, '<div>Dashboard</div>');
   assert.doesNotMatch(markup, /<a href="#\/settings"/);
-  for (const route of ['dashboard', 'clients', 'athena-medicare', 'campaigns', 'communications']) {
+  for (const route of ['dashboard', 'clients', 'medicare-clients', 'campaigns', 'communications']) {
     assert.ok(markup.includes('href="#/' + route + '"'), route + ' should stay visible');
   }
   // Keep the old route available to existing direct links; this is a UI-only hide.
