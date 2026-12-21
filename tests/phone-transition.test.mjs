@@ -148,7 +148,10 @@ for(const kind of ['calls','voicemails']){
     delete process.env.RINGCENTRAL_ENABLED;
     delete process.env.RINGCENTRAL_SYNC_ENABLED;
     s.beforeLegacy=()=>{process.env.ARCTOS_PHONE_MODE='drain';};
-    assert.equal((await s.sync()).status,503);
+    const res=await s.sync();
+    assert.equal(res.status,503);
+    assert.equal(res.headers.get('cache-control'),'private, no-store');
+    assert.deepEqual(await res.json(),{error:kind==='calls'?'RingCentral call sync failed.':'Voicemail sync failed.'});
     assert.deepEqual([s.legacy,s.writes.length,s.provider],[1,0,0]);
   });
   test(kind+' unchanged legacy mode still imports',async t=>{
@@ -156,7 +159,9 @@ for(const kind of ['calls','voicemails']){
     delete process.env.ARCTOS_PHONE_MODE;
     delete process.env.RINGCENTRAL_ENABLED;
     delete process.env.RINGCENTRAL_SYNC_ENABLED;
-    assert.equal((await s.sync()).status,200);
+    const res=await s.sync();
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('cache-control'),'private, no-store');
     assert.deepEqual([s.legacy,s.legacyWrites,s.provider],[1,1,0]);
   });
   test(kind+' sync cannot claim an unverified prior row',async t=>{

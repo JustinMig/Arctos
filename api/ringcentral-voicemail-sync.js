@@ -38,5 +38,6 @@ export async function GET(request){
    });
   }
   return Response.json({ok:true,matched:rows.length},{headers:{'Cache-Control':'private, no-store'}});
- }catch(error){return Response.json({error:error?.message||'Voicemail sync failed.'},{status:Number(error?.status)||500});}
+ }catch(error){return Response.json({error:'Voicemail sync failed.'},{status:Number(error?.status)||500,
+  headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}
 }

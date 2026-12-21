@@ -29,6 +29,7 @@ function cleanCall(row) {
 
 export async function GET(request) {
   if(!legacyMode())return routedSync(request,nativeSync);
+  const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
   try {
     const user = await requireCrmUser(request);
     const authorization = request.headers.get('authorization') || '';
@@ -56,9 +57,9 @@ export async function GET(request) {
       });
     }
 
-    return Response.json({ ok: true, matched: calls.length, recordings: calls.filter(call => call.recording_id).length });
+    return Response.json({ ok: true, matched: calls.length, recordings: calls.filter(call => call.recording_id).length },{headers});
   } catch (error) {
     const status = Number(error?.status) || 500;
-    return Response.json({ error: error instanceof Error ? error.message : 'RingCentral call sync failed.' }, { status });
+    return Response.json({ error:'RingCentral call sync failed.' }, { status,headers });
   }
 }
