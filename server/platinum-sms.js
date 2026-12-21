@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { providerPage, storeHistory } from './twilio-history.js';
+import { receiptPhone } from './twilio-delivery.js';
 
 const SUPABASE_URL = 'https://sggzshbdfgkyyvxbebul.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wLDvDmI4pmIcADkUlc6-LQ_RWMoQU1Y';
@@ -28,13 +30,14 @@ export function phone10(value) {
 
 // The existing provider credentials stay in Arctos. The scoped data bridge
 // can read client summaries and write SMS only in Platinum's own database.
-export async function adminRest(path, { method = 'GET', body, prefer = '' } = {}) {
+export async function adminRest(path, { method = 'GET', body, prefer = '', signal } = {}) {
+  signal?.throwIfAborted();
   const response = await fetch(`${SUPABASE_URL}/functions/v1/platinum-sms-data`, {
     method: 'POST',
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json',
       'x-platinum-sms-key': required('PLATINUM_SMS_BRIDGE_KEY') },
     body: JSON.stringify({ path, method, body, prefer }),
-    cache: 'no-store', signal: AbortSignal.timeout(25000)
+    cache: 'no-store', ...(signal ? {signal,redirect:'error'} : {signal:AbortSignal.timeout(25000)})
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw Object.assign(new Error(payload?.error || 'Platinum texting database is unavailable.'), { status: response.status });
@@ -181,28 +184,10 @@ function storedMessage(message, client, userId) {
   };
 }
 
-async function upsertTwilioMessages(records) {
-  const clean = records.filter(row => row.twilio_message_sid && row.client_id);
-  if (!clean.length) return 0;
-  for (let i = 0; i < clean.length; i += 100) {
-    await adminRest('/rest/v1/client_sms_messages?on_conflict=twilio_message_sid', {
-      method: 'POST',
-      body: clean.slice(i, i + 100),
-      prefer: 'resolution=merge-duplicates,return=minimal'
-    });
-  }
-  await adminRest(`/rest/v1/client_sms_messages?direction=eq.inbound&read_at=is.null&occurred_at=lt.${encodeURIComponent(INTEGRATION_START)}`, {
-    method: 'PATCH',
-    body: { read_at: INTEGRATION_START, updated_at: new Date().toISOString() },
-    prefer: 'return=minimal'
-  });
-  return clean.length;
-}
-
 export async function syncClientMessages(client, userId) {
-  const clientPhone = normalizeUsPhone(client?.phone || '');
+  const clientPhone = receiptPhone(client?.phone);
   if (!clientPhone || clientPhone === '+16627504626') return { synced: 0, reason: 'no_phone' };
-  const matches = (await getAllClientPhones()).filter(row => normalizeUsPhone(row.phone) === clientPhone);
+  const matches = (await getAllClientPhones()).filter(row => receiptPhone(row.phone) === clientPhone);
   if (client?.assigned_agent_id !== ISAIAH_AGENT_ID || matches.length !== 1 || matches[0].id !== client.id) return { synced: 0, reason: 'ambiguous_phone' };
   const { officeNumber } = twilioConfig();
   const [toClient, fromClient] = await Promise.all([
@@ -210,7 +195,7 @@ export async function syncClientMessages(client, userId) {
     listTwilioMessages({ From: clientPhone, To: officeNumber }, { daysBack: 365, maxPages: 3, pageSize: 200 })
   ]);
   const seen = new Map();
-  for (const message of [...toClient, ...fromClient]) {
+  for (const message of providerPage([...toClient,...fromClient],twilioConfig())) {
     const from = normalizeUsPhone(message.from || '');
     const to = normalizeUsPhone(message.to || '');
     if (!message.sid) continue;
@@ -218,7 +203,7 @@ export async function syncClientMessages(client, userId) {
     seen.set(message.sid, message);
   }
   const records = Array.from(seen.values()).map(message => storedMessage(message, client, userId));
-  return { synced: await upsertTwilioMessages(records) };
+  return storeHistory(records,adminRest,officeNumber,INTEGRATION_START);
 }
 
 export async function syncRecentMessages(userId, user) {
@@ -229,25 +214,25 @@ export async function syncRecentMessages(userId, user) {
   ]);
   const phoneMap = new Map();
   for (const client of clients) {
-    const key = phone10(client.phone);
+    const key = receiptPhone(client.phone);
     if (!key) continue;
     if (!phoneMap.has(key)) phoneMap.set(key, []);
     phoneMap.get(key).push(client);
   }
   const records = [];
   let skipped = 0;
-  for (const message of messages) {
+  for (const message of providerPage(messages,twilioConfig())) {
     const from = normalizeUsPhone(message.from || '');
     const to = normalizeUsPhone(message.to || '');
     if (from === '+16627504626' || to === '+16627504626') continue;
     if (from !== officeNumber && to !== officeNumber) continue;
     const counterpart = from === officeNumber ? to : from;
-    const matches = phoneMap.get(phone10(counterpart)) || [];
+    const matches = phoneMap.get(counterpart) || [];
     if (matches.length !== 1) { skipped += 1; continue; }
     if (!canAccessClient(user, matches[0])) continue;
     records.push(storedMessage(message, matches[0], userId));
   }
-  return { synced: await upsertTwilioMessages(records), skipped };
+  return { ...await storeHistory(records,adminRest,officeNumber,INTEGRATION_START), skipped };
 }
 
 export async function sendClientSms(client, userId, messageBody, {attachment=null,mediaUrl='',operationId=''}={}) {

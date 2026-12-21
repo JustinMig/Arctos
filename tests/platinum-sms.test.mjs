@@ -86,19 +86,21 @@ test('bulk sends only one separate text for a duplicate household number',async(
  const result=await response.json();assert.equal(result.sent,1);assert.equal(result.failed,1);assert.equal(providerRequests.length,1);
 });
 test('reply sync ignores foreign, unknown and ambiguous phone numbers',async()=>{
- messages=[{sid:'SMown',from:'+16625550101',to:'+16625550000',body:'Synthetic own',status:'received',date_sent:new Date().toISOString()}, {sid:'SMforeign',from:'+16625550102',to:'+16625550000',body:'Synthetic foreign'}, {sid:'SMunknown',from:'+16625550999',to:'+16625550000',body:'Synthetic unknown'}];
+ messages=[{sid:'SM'+'1'.repeat(32),from:'+16625550101',to:'+16625550000',body:'Synthetic own',status:'received',date_sent:new Date().toISOString()}, {sid:'SM'+'2'.repeat(32),from:'+16625550102',to:'+16625550000',body:'Synthetic foreign'}, {sid:'SM'+'3'.repeat(32),from:'+16625550999',to:'+16625550000',body:'Synthetic unknown'}];
  const response=await sync(new Request('https://mh.mayerig.com/api/platinum-twilio-sync',{headers:{authorization:'Bearer synthetic'}}));
- assert.equal(response.status,200);assert.equal(stored.length,1);assert.equal(stored[0].twilio_message_sid,'SMown');
+ assert.equal(response.status,200);assert.equal(stored.length,1);assert.equal(stored[0].twilio_message_sid,'SM'+'1'.repeat(32));
  clients.push({...clients[0],id:dupId});stored=[];
  await sync(new Request(`https://mh.mayerig.com/api/platinum-twilio-sync?clientId=${clientId}`,{headers:{authorization:'Bearer synthetic'}}));
  assert.equal(stored.length,0);
 });
 test('delivery callbacks require the provider signature and update only the matching SID',async()=>{
  const url='https://mh.mayerig.com/api/platinum-twilio-status';
- const params=new URLSearchParams({MessageSid:'SMsynthetic',MessageStatus:'delivered'});
+ const account='AC'+'a'.repeat(32),service='MG'+'b'.repeat(32),sid='SM'+'c'.repeat(32);
+ Object.assign(process.env,{TWILIO_ACCOUNT_SID:account,TWILIO_MESSAGING_SERVICE_SID:service});
+ const params=new URLSearchParams({AccountSid:account,MessageSid:sid,MessageStatus:'delivered'});
  assert.equal((await status(new Request(url,{method:'POST',body:params}))).status,403);
  let signed=url;for(const key of [...params.keys()].sort())signed+=key+params.get(key);
  const signature=crypto.createHmac('sha1','synthetic-token').update(signed).digest('base64');
  const response=await status(new Request(url,{method:'POST',body:params,headers:{'x-twilio-signature':signature}}));
- assert.equal(response.status,200);assert.match(patches[0].path,/twilio_message_sid=eq.SMsynthetic/);assert.equal(patches[0].body.status,'delivered');
+ assert.equal(response.status,200);assert.ok(patches[0].path.includes('twilio_message_sid=eq.'+sid));assert.equal(patches[0].body.status,'delivered');
 });

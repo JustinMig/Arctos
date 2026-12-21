@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { providerPage, storeHistory } from './twilio-history.js';
+import { receiptPhone } from './twilio-delivery.js';
 
 const SUPABASE_URL = 'https://bogusfmvdrlvxscopgaw.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_0g4-uBS_I8wJnBdLbtbriA_vFngXi46';
@@ -140,8 +142,17 @@ export async function getClients(clientIds, user) {
 }
 
 async function getAllClientPhones() {
-  const rows = await adminRest('/rest/v1/clients?select=id,first_name,last_name,phone,assigned_agent_id,status&phone=not.is.null&limit=1000');
-  return Array.isArray(rows) ? rows : [];
+  const clients=[],seen=new Set();
+  for(let offset=0;offset<100000;offset+=500){
+    const page=await adminRest('/rest/v1/clients?select=id,phone,assigned_agent_id&phone=not.is.null&order=id&limit=500&offset='+offset);
+    if(!Array.isArray(page)||page.length>500)break;
+    for(const row of page){
+      if(!UUID.test(row?.id)||seen.has(row.id))throw Error('Unable to verify the client directory.');
+      seen.add(row.id);clients.push(row);
+    }
+    if(page.length<500)return clients;
+  }
+  throw Error('Unable to verify the client directory.');
 }
 
 function twilioConfig() {
@@ -222,34 +233,19 @@ function storedMessage(message, client, userId) {
   };
 }
 
-async function upsertTwilioMessages(records) {
-  const clean = records.filter(row => row.twilio_message_sid && row.client_id);
-  if (!clean.length) return 0;
-  for (let i = 0; i < clean.length; i += 100) {
-    await adminRest('/rest/v1/client_sms_messages?on_conflict=twilio_message_sid', {
-      method: 'POST',
-      body: clean.slice(i, i + 100),
-      prefer: 'resolution=merge-duplicates,return=minimal'
-    });
-  }
-  await adminRest(`/rest/v1/client_sms_messages?direction=eq.inbound&read_at=is.null&occurred_at=lt.${encodeURIComponent(INTEGRATION_START)}`, {
-    method: 'PATCH',
-    body: { read_at: INTEGRATION_START, updated_at: new Date().toISOString() },
-    prefer: 'return=minimal'
-  });
-  return clean.length;
-}
-
 export async function syncClientMessages(client, userId) {
-  const clientPhone = normalizeUsPhone(client?.phone || '');
+  const clientPhone = receiptPhone(client?.phone);
   if (!clientPhone) return { synced: 0, reason: 'no_phone' };
+  const matches=(await getAllClientPhones()).filter(row=>receiptPhone(row.phone)===clientPhone);
+  if(matches.length!==1||matches[0].id!==client.id||matches[0].assigned_agent_id!==client.assigned_agent_id)
+    return {synced:0,reason:'ambiguous_phone'};
   const { officeNumber } = twilioConfig();
   const [toClient, fromClient] = await Promise.all([
     listTwilioMessages({ To: clientPhone }, { daysBack: 365, maxPages: 3, pageSize: 200 }),
     listTwilioMessages({ From: clientPhone }, { daysBack: 365, maxPages: 3, pageSize: 200 })
   ]);
   const seen = new Map();
-  for (const message of [...toClient, ...fromClient]) {
+  for (const message of providerPage([...toClient,...fromClient],twilioConfig())) {
     const from = normalizeUsPhone(message.from || '');
     const to = normalizeUsPhone(message.to || '');
     if (!message.sid) continue;
@@ -257,7 +253,7 @@ export async function syncClientMessages(client, userId) {
     seen.set(message.sid, message);
   }
   const records = Array.from(seen.values()).map(message => storedMessage(message, client, userId));
-  return { synced: await upsertTwilioMessages(records) };
+  return storeHistory(records,adminRest,officeNumber,INTEGRATION_START);
 }
 
 export async function syncRecentMessages(userId, user) {
@@ -268,24 +264,24 @@ export async function syncRecentMessages(userId, user) {
   ]);
   const phoneMap = new Map();
   for (const client of clients) {
-    const key = phone10(client.phone);
+    const key = receiptPhone(client.phone);
     if (!key) continue;
     if (!phoneMap.has(key)) phoneMap.set(key, []);
     phoneMap.get(key).push(client);
   }
   const records = [];
   let skipped = 0;
-  for (const message of messages) {
+  for (const message of providerPage(messages,twilioConfig())) {
     const from = normalizeUsPhone(message.from || '');
     const to = normalizeUsPhone(message.to || '');
     if (from !== officeNumber && to !== officeNumber) continue;
     const counterpart = from === officeNumber ? to : from;
-    const matches = phoneMap.get(phone10(counterpart)) || [];
+    const matches = phoneMap.get(counterpart) || [];
     if (matches.length !== 1) { skipped += 1; continue; }
     if (!canAccessClient(user, matches[0])) continue;
     records.push(storedMessage(message, matches[0], userId));
   }
-  return { synced: await upsertTwilioMessages(records), skipped };
+  return { ...await storeHistory(records,adminRest,officeNumber,INTEGRATION_START), skipped };
 }
 
 export async function sendClientSms(client, userId, messageBody, {attachment=null,mediaUrl='',operationId=''}={}) {
