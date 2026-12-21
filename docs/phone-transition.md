@@ -1,6 +1,6 @@
 # Arctos phone-only transition
 
-This candidate keeps the Arctos site at baseline `3d332183` and incorporates the phone handlers from the independent Arctos release `e547a1d3`. The provider adapter is byte-identical to the reviewed release. The legacy site's service helper and its other callers are unchanged. The new phone wrapper uses a paged, narrow directory, request-bound authentication, viewer row policies and deadlines. Previously unverified events are left unchanged during native synchronization.
+This candidate builds on the live [call handoff](ringcentral-handoff.md) at `8f40998c` and incorporates the phone handlers from the independent Arctos release `e547a1d3`. The provider adapter is byte-identical to the reviewed release. The new phone wrapper uses a paged, narrow directory, request-bound authentication, viewer row policies and deadlines. Previously unverified events are left unchanged during native synchronization. The live release still uses the original imports and playback.
 
 ## Server-side modes
 
