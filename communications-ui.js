@@ -1,3 +1,4 @@
+import {mountMessageControl} from './owner-message-control.js';
 import {openMassText} from './mass-text.js';
 import { syncSms } from './sms-sync.js';
 import { communicationsRendered } from './communications-events.js';
@@ -152,6 +153,7 @@ function mountCommunications() {
       <div class="sms-conversations" data-sms-conversations></div>`;
     host.querySelector('[data-sms-sync]').onclick = () => void syncAndRefresh(host, { force:true });
     host.querySelector('[data-sms-mass]').onclick = massTextDialog;
+    void mountMessageControl(host.querySelector('.sms-center-actions'),mhRepository,supabase);
     (async()=>{
       try{
         const response=await fetch('/api/twilio-config',{headers:await smsAuthHeaders(),cache:'no-store'});

@@ -11,6 +11,7 @@ test('photo-only sends, file links and retries use the scoped saved message',asy
  let existing=null,stopped=false;
  globalThis.fetch=async(url,init={})=>{
    if(String(url).includes('api.twilio.com')){forms.push(new URLSearchParams(init.body));return Response.json({sid:'SMtest',status:'queued'});}
+   if(String(url).endsWith('/crm_message_gate'))return Response.json({paused:false,revision:'1'});
    if(String(url).includes('bulk_sms_opted_out_clients'))return Response.json(stopped?[{client_id:client.id}]:[]);
    if((init.method||'GET')==='GET')return Response.json(existing?[existing]:[]);
    if(init.method==='POST'){writes.push(JSON.parse(init.body));return Response.json([{id:operation}]);}
@@ -22,7 +23,7 @@ test('photo-only sends, file links and retries use the scoped saved message',asy
    assert.equal(forms[0].get('MediaUrl'),'https://private.invalid/photo');
    assert.equal(forms[0].has('Body'),false);
    assert.deepEqual(writes[0].text_attachment,attachment);
-   existing={id:operation,client_id:client.id,body:'',status:'queued',text_attachment:attachment,twilio_message_sid:'SMtest'};
+   existing={id:operation,client_id:client.id,user_id:'actor',body:'',status:'queued',text_attachment:attachment,twilio_message_sid:'SMtest'};
    assert.equal((await sendClientSms(client,'actor','',{attachment,mediaUrl:'https://private.invalid/photo',operationId:operation})).alreadySaved,true);
    assert.equal(forms.length,1,'an identical retry cannot send twice');
    await assert.rejects(()=>sendClientSms({...client,id:'20000000-0000-4000-8000-000000000001'},'actor','',{attachment,mediaUrl:'photo',operationId:operation}),/already in use/);

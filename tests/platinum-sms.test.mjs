@@ -12,11 +12,12 @@ const dupId='10000000-0000-4000-8000-000000000003';
 let clients, messages, stored, providerRequests, optedOut, patches;
 const originalFetch=globalThis.fetch;
 test.beforeEach(()=>{
-  Object.assign(process.env,{TWILIO_ACCOUNT_SID:'ACsynthetic',TWILIO_AUTH_TOKEN:'synthetic-token',TWILIO_MESSAGING_SERVICE_SID:'MGsynthetic',TWILIO_PHONE_NUMBER:'+16625550000',PLATINUM_SMS_BRIDGE_KEY:'a'.repeat(64)});
+  Object.assign(process.env,{SUPABASE_SECRET_KEY:'synthetic',TWILIO_ACCOUNT_SID:'ACsynthetic',TWILIO_AUTH_TOKEN:'synthetic-token',TWILIO_MESSAGING_SERVICE_SID:'MGsynthetic',TWILIO_PHONE_NUMBER:'+16625550000',PLATINUM_SMS_BRIDGE_KEY:'a'.repeat(64)});
   clients=[{id:clientId,assigned_agent_id:ISAIAH_AGENT_ID,first_name:'Synthetic',last_name:'Isaiah',phone:'6625550101',status:'active'}, {id:otherId,assigned_agent_id:'20000000-0000-4000-8000-000000000002',first_name:'Synthetic',last_name:'Other',phone:'6625550102',status:'active'}];
   messages=[];stored=[];providerRequests=[];optedOut=[];patches=[];
   globalThis.fetch=async(input,options={})=>{
     const url=new URL(input);
+    if(url.pathname==='/rest/v1/rpc/crm_message_gate')return Response.json({paused:false,revision:'1'});
     if(url.hostname==='sggzshbdfgkyyvxbebul.supabase.co'){
       if(url.pathname==='/auth/v1/user')return Response.json({id:ISAIAH_AGENT_ID});
       assert.equal(url.pathname,'/functions/v1/platinum-sms-data');
@@ -103,4 +104,14 @@ test('delivery callbacks require the provider signature and update only the matc
  const signature=crypto.createHmac('sha1','synthetic-token').update(signed).digest('base64');
  const response=await status(new Request(url,{method:'POST',body:params,headers:{'x-twilio-signature':signature}}));
  assert.equal(response.status,200);assert.ok(patches[0].path.includes('twilio_message_sid=eq.'+sid));assert.equal(patches[0].body.status,'delivered');
+});
+
+test('owner pause denies both Platinum routes before submission or reservation',async()=>{
+ const transport=globalThis.fetch;
+ globalThis.fetch=(url,init)=>url.endsWith('crm_message_gate')?Response.json({paused:true,revision:'2'}):transport(url,init);
+ const one=await send(request({clientId,body:'Fixture'}));
+ assert.equal(one.status,503);
+ const many=await bulk(request({clientIds:[clientId],body:'Fixture',consentConfirmed:true},'bulk'));
+ assert.equal((await many.json()).sent,0);
+ assert.equal(stored.length,0);assert.equal(providerRequests.length,0);
 });

@@ -1,3 +1,5 @@
+import {adminRest as arctosRest} from './communications.js';
+import {checkSendGate} from './emergency-gate.js';
 import crypto from 'node:crypto';
 import { providerPage, storeHistory } from './twilio-history.js';
 import { receiptPhone } from './twilio-delivery.js';
@@ -54,7 +56,7 @@ export async function requireCrmUser(request) {
       apikey: SUPABASE_PUBLISHABLE_KEY,
       Authorization: `Bearer ${token}`
     },
-    cache: 'no-store', signal: AbortSignal.timeout(25000)
+    cache: 'no-store', redirect:'error', signal: AbortSignal.timeout(25000)
   });
   const user = await userResponse.json().catch(() => ({}));
   if (!userResponse.ok || !user?.id) throw Object.assign(new Error('Your Platinum Financial session has expired. Sign in again.'), { status: 401 });
@@ -254,10 +256,11 @@ export async function sendClientSms(client, userId, messageBody, {attachment=nul
     const existing=await adminRest('/rest/v1/client_sms_messages?id=eq.'+operationId+'&select=id,client_id,user_id,body,text_attachment,status,twilio_message_sid&limit=1');
     const prior=existing?.[0];
     if(prior){
-      if(prior.client_id!==client.id || prior.body!==body || (prior.text_attachment?.id||'')!==(attachment?.id||''))throw Object.assign(new Error('Message identifier is already in use.'),{status:409});
+      if(prior.user_id!==userId || prior.client_id!==client.id || prior.body!==body || (prior.text_attachment?.id||'')!==(attachment?.id||''))throw Object.assign(new Error('Message identifier is already in use.'),{status:409});
       return {id:prior.id,status:prior.status,sid:prior.twilio_message_sid,alreadySaved:true};
     }
   }
+  const permission = await checkSendGate(arctosRest);
   const inserted = await adminRest('/rest/v1/client_sms_messages', {
     method: 'POST',
     body: {
@@ -288,6 +291,7 @@ export async function sendClientSms(client, userId, messageBody, {attachment=nul
     form.set('MessagingServiceSid', messagingServiceSid);
     form.set('From', officeNumber);
     form.set('StatusCallback', 'https://mh.mayerig.com/api/platinum-twilio-status');
+    await checkSendGate(arctosRest,permission);
     const sent = await twilioRequest(`/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`, { method: 'POST', form });
     const occurredAt = twilioOccurredAt(sent);
     await adminRest(`/rest/v1/client_sms_messages?id=eq.${encodeURIComponent(row.id)}`, {

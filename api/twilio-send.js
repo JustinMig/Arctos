@@ -8,7 +8,7 @@ export async function POST(request) {
     if(payload.bulk&&payload.consentConfirmed!==true)return Response.json({error:'Confirm recipient permission before sending.'},{status:400});
     const client = await getClient(payload.clientId, user);
     if (!client) return Response.json({ error: 'Client not found.' }, { status: 404 });
-    const media=await resolveTextAttachment(request,'arctos',payload.attachmentId);
+    const media=await resolveTextAttachment(user,'arctos',payload.attachmentId);
     const result = await sendClientSms(client, user.id, payload.body,{...media,operationId:payload.operationId});
     return Response.json({ ok: true, ...result });
   } catch (error) {

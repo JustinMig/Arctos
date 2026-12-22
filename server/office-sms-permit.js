@@ -79,14 +79,14 @@ export async function handleOfficeSmsPermit(request,policy) {
     if (!timingSafeEqual(Buffer.from(signature,'hex'),sign('office-sms-request-v2\n'+body+'\n'+line))) return deny();
     const input={scope,clientId,agentId,actorId,operationId,messageHash,bulk,to,from,accountSid,serviceSid,route:'office'};
     const brand=transactionalBrand(input);
-    const {claim,revision,brand:current}=await policy(input,{signal});
+    const {claim,revision,brand:current,gateRevision}=await policy(input,{signal});
     if (signal.aborted || !fresh() || typeof claim!=='string' || !id.test(claim) ||
         typeof revision!=='string' || !/^(?:0|[1-9]\d{0,18})$/.test(revision) ||
         current!==brand || transactionalBrand(input)!==brand || JSON.stringify(settings(scope))!==JSON.stringify(config)) return deny();
     // A different STOP revision or superseding claim invalidates even a
     // previously allowed operation. The reply is useful only for this nonce.
     const marker=sign('office-sms-marker-v2\n'+JSON.stringify([
-      line,scope,clientId,agentId,actorId,operationId,messageHash,bulk,to,claim,revision,brand])).toString('hex');
+      line,scope,clientId,agentId,actorId,operationId,messageHash,bulk,to,claim,revision,brand,...(gateRevision?[gateRevision]:[])])).toString('hex');
     const proof=sign('office-sms-response-v2\n'+body+'\n'+marker).toString('hex');
     return Response.json({marker,signature:proof},{headers});
   } catch { return deny(); }

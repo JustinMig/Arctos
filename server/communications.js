@@ -1,8 +1,9 @@
+import {checkSendGate} from './emergency-gate.js';
 import crypto from 'node:crypto';
 import { providerPage, storeHistory } from './twilio-history.js';
 import { receiptPhone } from './twilio-delivery.js';
 
-const SUPABASE_URL = 'https://bogusfmvdrlvxscopgaw.supabase.co';
+export const SUPABASE_URL = 'https://bogusfmvdrlvxscopgaw.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_0g4-uBS_I8wJnBdLbtbriA_vFngXi46';
 const INTEGRATION_START = '2026-09-15T07:50:00.000Z';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -301,10 +302,11 @@ export async function sendClientSms(client, userId, messageBody, {attachment=nul
     const existing=await adminRest('/rest/v1/client_sms_messages?id=eq.'+operationId+'&select=id,client_id,user_id,body,text_attachment,status,twilio_message_sid&limit=1');
     const prior=existing?.[0];
     if(prior){
-      if(prior.client_id!==client.id || prior.body!==body || (prior.text_attachment?.id||'')!==(attachment?.id||''))throw Object.assign(new Error('Message identifier is already in use.'),{status:409});
+      if(prior.user_id!==userId || prior.client_id!==client.id || prior.body!==body || (prior.text_attachment?.id||'')!==(attachment?.id||''))throw Object.assign(new Error('Message identifier is already in use.'),{status:409});
       return {id:prior.id,status:prior.status,sid:prior.twilio_message_sid,alreadySaved:true};
     }
   }
+  const permission = await checkSendGate(adminRest);
   const inserted = await adminRest('/rest/v1/client_sms_messages', {
     method: 'POST',
     body: {
@@ -334,6 +336,7 @@ export async function sendClientSms(client, userId, messageBody, {attachment=nul
     if(mediaUrl)form.set('MediaUrl',mediaUrl);
     form.set('MessagingServiceSid', messagingServiceSid);
     form.set('StatusCallback', 'https://mh.mayerig.com/api/twilio-status');
+    await checkSendGate(adminRest,permission);
     const sent = await twilioRequest(`/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`, { method: 'POST', form });
     const occurredAt = twilioOccurredAt(sent);
     await adminRest(`/rest/v1/client_sms_messages?id=eq.${encodeURIComponent(row.id)}`, {

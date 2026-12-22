@@ -130,6 +130,7 @@ function exchange(t,scope){
       const op=path.pathname.split('/').at(-1);
       used.push([partner,op]);
       assert.equal(req.method,path.pathname.startsWith('/rest/v1/rpc/')?'POST':'GET');
+      if(op==='crm_message_gate')return Response.json({paused:!!state.paused,revision:'1'});
       if(op==='sms_shared_thread_claims'){
         assert.equal(partner,false);
         assert.equal(path.searchParams.get('tag'),'eq.'+tag);
@@ -183,6 +184,7 @@ for(const scope of ['arctos','platinum']){
     assert.equal(await post(),200);
     assert.equal(used.filter(([,op])=>op==='sms_shared_thread_claims').length,2);
     assert.equal(used.filter(([,op])=>op==='shared_sms_stop_veto').length,2);
+    state.paused=true;assert.equal(await post(),403);state.paused=false;
     state.phone='carrier:'+input.to;
     assert.equal(await post(),403);
     delete state.phone;
