@@ -70,10 +70,19 @@ function signedEndpoints(t,{picture=false,book='arctos'}={}) {
     assert.ok(init.signal&&!init.signal.aborted);
     assert.equal(init.cache,'no-store');
     assert.equal(dest.protocol,'https:');
-    assert.equal(dest.searchParams.size,dest.pathname.endsWith('/arctos_reminder_phone')?3:0);
+    const media=dest.pathname.endsWith('/Media.json');
+    assert.equal(dest.searchParams.size,dest.pathname.endsWith('/arctos_reminder_phone')?3:media?1:0);
     state.requests.push(dest.hostname);
     assert.equal(init.redirect,'error');
     if(dest.hostname==='api.twilio.com'){
+      if(media){
+        assert.equal(dest.pathname,'/2010-04-01/Accounts/'+account_sid+'/Messages/'+m.sid+'/Media.json');
+        assert.equal(dest.search,'?PageSize=11');
+        assert.equal(init.headers.Authorization,'Basic '+Buffer.from(account_sid+':'+token).toString('base64'));
+        return Response.json({page:0,next_page_uri:null,media_list:m.media.map(x=>({
+          account_sid,parent_sid:m.sid,sid:x.id,content_type:x.mime,...state.changeFile
+        })),...state.changePage},{status:state.mediaDown?503:200});
+      }
       assert.equal(dest.pathname,'/2010-04-01/Accounts/'+account_sid+'/Messages/'+m.sid+'.json');
       assert.equal(init.method||'GET','GET');
       assert.equal(init.headers.Authorization,'Basic '+Buffer.from(account_sid+':'+token).toString('base64'));
@@ -220,8 +229,26 @@ test('no delivery for a legacy, Office or disputed thread held by the guarded pl
   for(const retry of [false,true])assert.equal(await s.post(retry),200);
   assert.equal(s.receipts.length,0);
   assert.equal(s.plans.length,2);
-  assert.equal(s.requests.length,4);
+  assert.equal(s.requests.length,6);
   assert.equal(s.finalized,0);
+});
+for(const retry of [false,true])test('reject changed MMS parent, account, type and incomplete lists on '+(retry?'fallback':'primary'),async t=>{
+  const s=signedEndpoints(t,{picture:true});
+  for(const change of [{sid:'ME'+'1'.repeat(32)},{account_sid:'AC'+'b'.repeat(32)},
+    {parent_sid:'MM'+'e'.repeat(32)},{content_type:'image/jpeg'}]){
+    s.changeFile=change;
+    assert.equal(await s.post(retry),403);
+  }
+  s.changeFile={};
+  for(const change of [{page:1},{next_page_uri:'https://example.invalid'},{media_list:[]}]){
+    s.changePage=change;
+    assert.equal(await s.post(retry),503);
+  }
+  s.mediaDown=true;
+  assert.equal(await s.post(retry),503);
+  assert.equal(s.plans.length,0);
+  assert.equal(s.receipts.length,0);
+  assert.ok(s.requests.every(host=>host==='api.twilio.com'));
 });
 test('a held STOP forwards a redacted veto only, even with conflicting metadata',async t=>{
   const s=signedEndpoints(t,{picture:true});

@@ -45,6 +45,27 @@ export async function providerMessage(sid, settings, signal) {
   return message;
 }
 
+// Check the actual parent and every media ID. A valid form and matching
+// count alone cannot bind a file to this message. Never follow a media URL.
+async function verifyMedia(incoming,settings,signal) {
+  if(!incoming.media.length)return;
+  const url='https://api.twilio.com/2010-04-01/Accounts/'+settings.account+
+    '/Messages/'+incoming.sid+'/Media.json?PageSize=11';
+  const res=await fetch(url,{redirect:'error',cache:'no-store',signal,
+    headers:{Authorization:'Basic '+Buffer.from(settings.account+':'+settings.token).toString('base64')}});
+  if(res.status!==200||res.redirected||!res.headers.get('content-type')?.startsWith('application/json'))fail();
+  const page=await res.json();
+  if(page?.page!==0||page.next_page_uri!==null||!Array.isArray(page.media_list)||
+     page.media_list.length!==incoming.media.length)fail();
+  const expected=new Map(incoming.media.map(file=>[file.id,file.mime]));
+  for(const file of page.media_list){
+    if(!file||file.account_sid!==settings.account||file.parent_sid!==incoming.sid||
+      typeof file.content_type!=='string'||expected.get(file.sid)!==file.content_type.toLowerCase()||
+      !expected.delete(file.sid))fail(403);
+  }
+  if(expected.size)fail();
+}
+
 async function formParameters(request,signal) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') fail(415);
   const length=request.headers.get('content-length');
@@ -181,6 +202,8 @@ async function receiveMessage(request, callback) {
         headers:{'Content-Type':'text/xml; charset=utf-8','Cache-Control':'private, no-store'}
       });
     }
+    await verifyMedia(incoming,settings,signal);
+    verify();
     const saved={...incoming,account_sid:settings.account,
       messaging_service_sid:message.messaging_service_sid||null,occurred_at:occurred.toISOString()};
     // Do not downgrade to a phone-only planner on a missing key or outage.
