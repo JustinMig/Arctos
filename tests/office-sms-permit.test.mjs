@@ -234,3 +234,75 @@ test('disabled, non-production, wrong sender and duplicate credentials fail priv
   assert.equal(await post({unread:true}),503);
   assert.equal(used.length,0);
 });
+
+import {handleRelay} from '../server/office-sms-relay.js';
+for(const scope of ['arctos','platinum']){
+  function relay(t,photo=false){
+    const f=fixture(t,scope),{input,sign,state}=f;
+    process.env.OFFICE_SMS_RELAY_MODE='active';
+    const {actorId,clientId,agentId,operationId,to}=input;
+    const attachmentId=photo?randomUUID():null;
+    const project=scope==='arctos'?'bogusfmvdrlvxscopgaw':'sggzshbdfgkyyvxbebul';
+    const mediaUrl=photo?'https://'+project+'.supabase.co/storage/v1/object/sign/'+scope+'-sms-files/'+actorId+'/'+attachmentId+'?token=test':null;
+    const body='Fixture only',messageHash=digest(JSON.stringify(['shared-sms-operation-v1',body,attachmentId]));
+    const marker=sign('office-sms-marker-v2\n'+JSON.stringify([JSON.stringify(f.line),scope,clientId,agentId,
+      actorId,operationId,messageHash,false,to,state.claim,state.revision,state.brand,'1']));
+    f.sends=0;f.locks=0;f.checks=0;
+    const hooks={
+      read:async(path,{body})=>{
+        if(path==='/rest/v1/rpc/crm_message_gate')return {paused:f.paused===true,revision:'1'};
+        assert.equal(path,'/rest/v1/rpc/reserve_office_delivery');
+        assert.equal(body.p_operation,operationId);assert.equal(body.p_scope,scope);
+        if(f.stopAfter)state.revision='4';
+        return f.locks++===0;
+      },
+      policy:async req=>{f.checks++;return state;},
+      send:async(url,opts)=>{
+        f.sends++;
+        assert.equal(url,'https://api.twilio.com/2010-04-01/Accounts/'+f.line[1]+'/Messages.json');
+        assert.equal(opts.redirect,'error');
+        assert.equal(opts.body.get('MediaUrl'),mediaUrl);
+        assert.equal(opts.body.get('To'),to);
+        assert.equal(opts.body.get('StatusCallback'),'https://mh.mayerig.com/api/'+(scope==='arctos'?'twilio-status':'platinum-twilio-status'));
+        if(f.lost)throw Error();
+        return Response.json({sid:'SM'+'1'.repeat(32),account_sid:f.line[1],messaging_service_sid:f.line[2],
+          from:f.line[0],to,status:'queued'},{status:201});
+      }
+    };
+    f.send=async(extra={},tamper=false,kind='submit')=>{
+      const start={kind,scope,actorId,issued:Date.now(),nonce:randomUUID()};
+      const raw=JSON.stringify({...start,...(kind==='line'?{}:{clientId,agentId,operationId,to,body,attachmentId,mediaUrl,marker}),...extra});
+      const req=new Request('https://mh.mayerig.com/api/office-sms-relay',{method:'POST',body:raw,
+        headers:{'content-type':'application/json','x-office-relay':sign('office-relay-request-v1\n'+raw+(tamper?'a':''))}});
+      const res=await handleRelay(req,hooks);
+      if(res.status===403){assert.equal(await res.text(),'');return null;}
+      const r=await res.json();
+      assert.equal(r.signature,sign('office-relay-response-v1\n'+raw+'\n'+r.result));
+      return JSON.parse(r.result);
+    };
+    return f;
+  }
+  test(scope+' verification mode cannot submit',async t=>{
+    const f=relay(t);process.env.OFFICE_SMS_RELAY_MODE='verify';
+    assert.equal((await f.send({},false,'line')).active,false);
+    assert.equal(await f.send(),null);assert.equal(f.sends+f.locks+f.checks,0);
+  });
+  for(const photo of [false,true])test(scope+' relay only submits once with photo='+photo,async t=>{
+    const f=relay(t,photo);assert.equal((await f.send()).status,'queued');
+    assert.equal(f.checks,2);assert.equal(await f.send(),null);assert.equal(f.sends,1);
+  });
+  test(scope+' relay refuses replay after timeout',async t=>{
+    const f=relay(t);f.lost=true;
+    assert.equal(await f.send(),null);assert.equal(await f.send(),null);assert.equal(f.sends,1);
+  });
+  test(scope+' stale, altered and mismatched submissions fail',async t=>{
+    const f=relay(t,true);
+    assert.equal(await f.send({},true),null);
+    for(const extra of [{issued:0},{scope:scope==='platinum'?'arctos':'platinum'},{marker:'0'.repeat(64)},
+      {body:'changed'},{actorId:randomUUID()},{bulk:true},{to:'+12025550102'},{mediaUrl:'https://invalid.invalid/doc'}]){
+      assert.equal(await f.send(extra),null);
+    }
+    f.paused=true;assert.equal(await f.send(),null);assert.equal(f.locks,0);
+    f.paused=false;f.stopAfter=true;assert.equal(await f.send(),null);assert.equal(f.locks,1);assert.equal(f.sends,0);
+  });
+}

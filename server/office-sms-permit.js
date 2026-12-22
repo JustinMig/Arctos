@@ -14,7 +14,7 @@ const enabled=()=>process.env.OFFICE_SHARED_SMS_ENABLED==='true'&&
   (process.env.VERCEL_TARGET_ENV===undefined||process.env.VERCEL_TARGET_ENV==='production')&&
   !process.env.PLATINUM_DEDICATED_SMS_SENDER;
 
-function settings(scope) {
+export function settings(scope) {
   const {OFFICE_ARCTOS_SMS_PERMIT_KEY:arctos,OFFICE_PLATINUM_SMS_PERMIT_KEY:platinum,
     ARCTOS_SMS_THREAD_KEY:thread,TWILIO_PHONE_NUMBER:phone,TWILIO_ACCOUNT_SID:accountSid,
     TWILIO_MESSAGING_SERVICE_SID:serviceSid,TWILIO_AUTH_TOKEN:token}=process.env;
@@ -26,11 +26,11 @@ function settings(scope) {
   return {key:scope==='arctos'?arctos:platinum,from,accountSid,serviceSid,thread};
 }
 
-async function smallBody(request,signal) {
+export async function smallBody(request,signal,limit=512) {
   const length=request.headers.get('content-length');
-  if (!request.body || (length!==null&&(!/^\d+$/.test(length)||Number(length)>512))) return '';
+  if (!request.body || (length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))) return '';
   const reader=request.body.getReader();
-  const buffer=new Uint8Array(512);
+  const buffer=new Uint8Array(limit);
   const stop=()=>{void reader.cancel().catch(()=>{});};
   signal.addEventListener('abort',stop,{once:true});
   let size=0;
